@@ -34,7 +34,7 @@ export default function App() {
   return (
     <div id="top" className="min-h-screen bg-[#fffdf8] text-slate-900 font-sans selection:bg-emerald-600 selection:text-white">
       {/* Sticky Smart Navigation */}
-      <Navbar onOpenWhatsApp={() => handleOpenWhatsApp()} />
+      <Navbar />
 
       {/* Announcement shown when the page is entered */}
       <AnnouncementModal visible />
@@ -43,7 +43,7 @@ export default function App() {
       <BannerSlider />
 
       {/* Hero Section */}
-      <Hero onOpenWhatsApp={() => handleOpenWhatsApp()} />
+      <Hero />
 
       {/* Interactive Sedes Explorer (10 Sedes, Filter, Search, Badges) */}
       <SedesSection />

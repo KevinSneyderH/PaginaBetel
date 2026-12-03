@@ -1,13 +1,9 @@
 import { useState, useEffect, type MouseEvent } from 'react';
-import { Menu, X, Phone, ShoppingBag, Clock } from 'lucide-react';
+import { Menu, X, Phone, ShoppingCart, Clock } from 'lucide-react';
 import { COMPANY_DATA } from '../data/companyData';
 import { assetPath } from '../utils/assetPath';
 
-interface NavbarProps {
-  onOpenWhatsApp: (sedeId?: string) => void;
-}
-
-export function Navbar({ onOpenWhatsApp }: NavbarProps) {
+export function Navbar() {
   const [isScrolled, setIsScrolled] = useState(false);
   const [scrollProgress, setScrollProgress] = useState(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -165,24 +161,28 @@ export function Navbar({ onOpenWhatsApp }: NavbarProps) {
 
             {/* CTA Buttons in Betel Orange & Lime */}
             <div className="hidden sm:flex items-center gap-3 shrink-0 lg:ml-4 xl:ml-6">
-              <button
-                onClick={() => onOpenWhatsApp()}
+              <a
+                href="https://carrito.supermercadobetel.co/"
+                target="_blank"
+                rel="noopener noreferrer"
                 className="inline-flex items-center gap-2 bg-gradient-to-r from-orange-500 to-orange-600 hover:from-orange-600 hover:to-orange-700 text-white px-3 py-2.5 rounded-xl text-sm font-bold shadow-md shadow-orange-500/30 hover:shadow-orange-500/50 transition-all hover:-translate-y-0.5 active:translate-y-0 cursor-pointer xl:px-5 animate-betel-shimmer"
               >
-                <ShoppingBag className="w-4 h-4" />
-                <span>Pedir Domicilio</span>
-              </button>
+                <ShoppingCart className="w-4 h-4" />
+                <span>Carrito de compras</span>
+              </a>
             </div>
 
             {/* Mobile Menu Toggle */}
             <div className="flex items-center gap-2 lg:hidden">
-              <button
-                onClick={() => onOpenWhatsApp()}
+              <a
+                href="https://carrito.supermercadobetel.co/"
+                target="_blank"
+                rel="noopener noreferrer"
                 className="sm:hidden p-2 rounded-lg bg-orange-500/20 text-orange-400 hover:bg-orange-500/30"
-                aria-label="Pedir Domicilio"
+                aria-label="Carrito de compras"
               >
-                <ShoppingBag className="w-5 h-5" />
-              </button>
+                <ShoppingCart className="w-5 h-5" />
+              </a>
               <button
                 onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
                 className="p-2 rounded-xl text-slate-200 hover:text-lime-400 hover:bg-slate-800 focus:outline-none"
@@ -219,16 +219,16 @@ export function Navbar({ onOpenWhatsApp }: NavbarProps) {
                   <Phone className="w-4 h-4" />
                   <span>Atención general · 317 679 7058</span>
                 </a>
-                <button
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    onOpenWhatsApp();
-                  }}
+                <a
+                  href="https://carrito.supermercadobetel.co/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setMobileMenuOpen(false)}
                   className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-orange-500 to-orange-600 text-white py-3 rounded-xl font-bold shadow-md"
                 >
-                  <ShoppingBag className="w-5 h-5" />
-                  <span>Pedir Domicilio por WhatsApp</span>
-                </button>
+                  <ShoppingCart className="w-5 h-5" />
+                  <span>Carrito de compras</span>
+                </a>
                 <a
                   href={`tel:${COMPANY_DATA.generalPhone}`}
                   className="w-full flex items-center justify-center gap-2 bg-slate-800 text-slate-200 py-2.5 rounded-xl font-semibold"

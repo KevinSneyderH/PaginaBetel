@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ShoppingBag, Award, Droplets, Moon, Phone, ArrowRight, CheckCircle2, Sparkles } from 'lucide-react';
+import { ShoppingBag, ShoppingCart, Award, Droplets, Moon, Phone, ArrowRight, CheckCircle2, Sparkles } from 'lucide-react';
 import { assetPath } from '../utils/assetPath';
 
 interface ServicesSectionProps {
@@ -24,7 +24,7 @@ export function ServicesSection({ onOpenWhatsApp }: ServicesSectionProps) {
         'Más de $100.000: Domicilio a solo $3.000',
         'Atención por WhatsApp en la sede de tu preferencia'
       ],
-      actionText: 'Pedir Domicilio por WhatsApp',
+      actionText: 'Carrito de compras',
     },
     {
       id: 'puntos' as const,
@@ -189,6 +189,16 @@ export function ServicesSection({ onOpenWhatsApp }: ServicesSectionProps) {
                     className="w-full inline-flex items-center justify-center gap-2.5 px-6 py-4 bg-gradient-to-r from-orange-500 to-orange-600 hover:from-orange-600 hover:to-orange-700 text-white font-bold rounded-2xl shadow-lg shadow-orange-500/30 hover:shadow-orange-500/50 transition-all hover:-translate-y-0.5 text-sm cursor-pointer animate-betel-shimmer"
                   >
                     <ShoppingBag className="w-4 h-4" />
+                    <span>{currentService.actionText}</span>
+                  </a>
+                ) : currentService.id === 'domicilios' ? (
+                  <a
+                    href="https://carrito.supermercadobetel.co/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full inline-flex items-center justify-center gap-2.5 px-6 py-4 bg-gradient-to-r from-orange-500 to-orange-600 hover:from-orange-600 hover:to-orange-700 text-white font-bold rounded-2xl shadow-lg shadow-orange-500/30 hover:shadow-orange-500/50 transition-all hover:-translate-y-0.5 text-sm cursor-pointer animate-betel-shimmer"
+                  >
+                    <ShoppingCart className="w-4 h-4" />
                     <span>{currentService.actionText}</span>
                   </a>
                 ) : currentService.actionLink ? (

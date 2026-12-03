@@ -16,6 +16,7 @@ import {
   RotateCcw,
   ShieldCheck,
   ShoppingBag,
+  ShoppingCart,
   Sparkles,
   Tag,
   X,
@@ -2095,13 +2096,14 @@ export default function BetelChatBox({
       {!showCaseForm && (
         <div className="border-t border-lime-100/70 bg-white/80 px-3 py-2">
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
-            <button
-              type="button"
-              onClick={startOrderFlow}
+            <a
+              href="https://carrito.supermercadobetel.co/"
+              target="_blank"
+              rel="noopener noreferrer"
               className="shrink-0 inline-flex items-center gap-1 rounded-xl border border-orange-200 bg-orange-50 px-2.5 py-1.5 font-bold text-orange-900 transition hover:bg-orange-100 active:scale-95"
             >
-              <ShoppingBag size={13} className="text-orange-600" /> Pedir Domicilio
-            </button>
+              <ShoppingCart size={13} className="text-orange-600" /> Carrito de compras
+            </a>
             {ENABLE_PQRS_FLOW ? (
               <>
                 <button

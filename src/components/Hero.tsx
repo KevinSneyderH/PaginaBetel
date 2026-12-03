@@ -1,13 +1,9 @@
-import { MapPin, ShoppingBag, Clock, Sparkles, Coffee, ShieldCheck, Sun } from 'lucide-react';
+import { MapPin, ShoppingCart, Clock, Sparkles, Coffee, ShieldCheck, Sun } from 'lucide-react';
 import { assetPath } from '../utils/assetPath';
 import { COMPANY_DATA } from '../data/companyData';
 import { useSedes } from '../utils/sedesApi';
 
-interface HeroProps {
-  onOpenWhatsApp: () => void;
-}
-
-export function Hero({ onOpenWhatsApp }: HeroProps) {
+export function Hero() {
   const { sedes } = useSedes();
   return (
     <section id="inicio" className="scroll-mt-20 relative overflow-hidden bg-gradient-to-b from-lime-50/50 via-white to-orange-50/30 pt-8 pb-16 lg:pt-14 lg:pb-24">
@@ -46,13 +42,15 @@ export function Hero({ onOpenWhatsApp }: HeroProps) {
                 <span>Ver nuestras {sedes.length} sedes</span>
               </a>
 
-              <button
-                onClick={onOpenWhatsApp}
+              <a
+                href="https://carrito.supermercadobetel.co/"
+                target="_blank"
+                rel="noopener noreferrer"
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-6 py-3.5 bg-gradient-to-r from-orange-500 to-orange-600 hover:from-orange-600 hover:to-orange-700 text-white font-black rounded-2xl shadow-lg shadow-orange-500/30 hover:shadow-orange-500/50 transition-all hover:-translate-y-0.5 active:translate-y-0 cursor-pointer animate-betel-shimmer"
               >
-                <ShoppingBag className="w-5 h-5" />
-                <span>Pedir Domicilio</span>
-              </button>
+                <ShoppingCart className="w-5 h-5" />
+                <span>Carrito de compras</span>
+              </a>
             </div>
 
             {/* Feature Checkpoints */}
