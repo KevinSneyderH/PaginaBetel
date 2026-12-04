@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react';
-import { Search, MapPin, Phone, MessageSquare, Clock, Coffee, Moon, Navigation } from 'lucide-react';
+import { Search, MapPin, MessageSquare, Clock, Coffee, Moon, Navigation } from 'lucide-react';
 import { assetPath } from '../utils/assetPath';
 import { useSedes } from '../utils/sedesApi';
 
@@ -243,11 +243,13 @@ export function SedesSection() {
                       </div>
                     </div>
 
-                    {/* Phone / Line */}
+                    {/* WhatsApp Line */}
                     <div className="flex items-center gap-2.5 text-slate-600 text-xs sm:text-sm">
-                      <Phone className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <MessageSquare className="w-4 h-4 text-emerald-600 shrink-0" />
                       <a
-                        href={`tel:${sede.phone}`}
+                        href={"https://wa.me/57" + sede.phone + "?text=" + encodeURIComponent("Hola, estoy interesado(a) en la sede " + sede.name + ".")}
+                        target="_blank"
+                        rel="noopener noreferrer"
                         className="font-semibold text-slate-800 hover:text-orange-600 hover:underline"
                       >
                         {sede.phone}
@@ -275,15 +277,7 @@ export function SedesSection() {
                       title="Ver ubicación en Google Maps"
                     >
                       <Navigation className="w-4 h-4 text-lime-700" />
-                      <span className="hidden sm:inline">Mapa</span>
-                    </a>
-
-                    <a
-                      href={`tel:${sede.phone}`}
-                      className="inline-flex items-center justify-center gap-1 px-3 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-semibold rounded-xl transition-colors sm:hidden"
-                    >
-                      <Phone className="w-4 h-4" />
-                      <span>Llamar</span>
+                      <span>Mapa</span>
                     </a>
                   </div>
                 </div>

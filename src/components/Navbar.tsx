@@ -229,13 +229,6 @@ export function Navbar() {
                   <ShoppingCart className="w-5 h-5" />
                   <span>Carrito de compras</span>
                 </a>
-                <a
-                  href={`tel:${COMPANY_DATA.generalPhone}`}
-                  className="w-full flex items-center justify-center gap-2 bg-slate-800 text-slate-200 py-2.5 rounded-xl font-semibold"
-                >
-                  <Phone className="w-4 h-4 text-lime-700" />
-                  <span>Llamar: {COMPANY_DATA.generalPhone}</span>
-                </a>
               </div>
             </nav>
           </div>

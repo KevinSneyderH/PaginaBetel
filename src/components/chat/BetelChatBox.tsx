@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
+  ArrowLeft,
   ArrowUp,
   Briefcase,
   Check,
@@ -12,13 +13,13 @@ import {
   Maximize2,
   MessageCircle,
   Minimize2,
-  Phone,
   RotateCcw,
   ShieldCheck,
-  ShoppingBag,
   ShoppingCart,
   Sparkles,
   Tag,
+  ThumbsDown,
+  ThumbsUp,
   X,
 } from "lucide-react";
 import { assetPath } from "../../utils/assetPath";
@@ -27,16 +28,17 @@ import { usePromotions } from "../../utils/promotionsApi";
 import { useVacancies } from "../../utils/vacantesApi";
 
 /**
- * PISTA DE ACTIVACIÓN PQRS:
- * Cuando el usuario indique "activa el pqrs ya dieron el visto bueno",
- * cambiar ENABLE_PQRS_FLOW a true para habilitar la radicación y consulta
- * de estado de PQRS paso a paso dentro del chatbot.
+ * SISTEMA DE GESTIÓN PQRS ACTIVO:
+ * Habilita la radicación paso a paso y consulta en tiempo real del estado
+ * de PQRS dentro del chatbot (sincronizado con PaginaEmpleadosBetel).
  */
-export const ENABLE_PQRS_FLOW = false;
+export const ENABLE_PQRS_FLOW = true;
 
 const ATENCION_GENERAL_PHONE = "3176797058";
 const ATENCION_GENERAL_DISPLAY = "317 679 7058";
 const RRHH_WHATSAPP = "3175177648";
+const CARRITO_URL = "https://carrito.supermercadobetel.co/";
+const CARRITO_DISPLAY = "carrito.supermercadobetel.co";
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 const SUPABASE_PUBLISHABLE_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
@@ -63,6 +65,7 @@ export type ChatIntent =
   | "promociones"
   | "promocion_dia"
   | "pqrs_general"
+  | "pqrs_flow"
   | "vacantes"
   | "general";
 
@@ -73,6 +76,8 @@ export type ChatMessage = {
   time: string;
   isRadicado?: boolean;
   radicadoCodigo?: string;
+  canRateCsat?: boolean;
+  csatValue?: 1 | -1 | null;
   intent?: ChatIntent;
   stores?: ChatStoreAction[];
   generalPhone?: string;
@@ -117,6 +122,26 @@ const STEP_LABELS: Record<CaseStep, { paso: number; total: number; label: string
   consent: { paso: 7, total: 7, label: "Resumen y confirmación" },
   "status-code": { paso: 1, total: 1, label: "Consultar radicado" },
 };
+
+function isCarritoDeliveryOpenNow(): boolean {
+  try {
+    const hourStr = new Intl.DateTimeFormat("en-US", {
+      timeZone: "America/Bogota",
+      hour: "numeric",
+      hour12: false,
+    }).format(new Date());
+    const hour = Number.parseInt(hourStr, 10);
+    return Number.isFinite(hour) && hour >= 7 && hour < 19;
+  } catch {
+    return true;
+  }
+}
+
+function getCarritoScheduleMessage(): string {
+  return isCarritoDeliveryOpenNow()
+    ? `¡Con mucho gusto! 🚚 Te invitamos a continuar y realizar tu pedido a domicilio en **Carrito Betel** (**${CARRITO_DISPLAY}**).\n\n🕒 **Horario activo:** nuestro servicio de domicilios atiende de **7:00 a. m. a 7:00 p. m.**\n\nAllí puedes explorar nuestros productos y armar tu carrito de compras de forma rápida y cómoda:`
+    : `¡Con mucho gusto! 🚚 Te invitamos a visitar **Carrito Betel** (**${CARRITO_DISPLAY}**).\n\n🕒 **Recuerda:** el servicio de domicilios atiende de **7:00 a. m. a 7:00 p. m.** En este momento estamos fuera de horario de entrega, pero puedes ir armando tu mercado en Carrito Betel para recibirlo mañana desde las 7:00 a. m.:`;
+}
 
 function createUuid(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -176,12 +201,12 @@ function buildGoogleMapsUrl(store: ChatStoreAction): string {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
 }
 
-function buildWhatsAppOrderUrl(phone: string, storeName?: string): string {
+function buildWhatsAppStoreUrl(phone: string, storeName?: string): string {
   const cleanPhone = phone.replace(/\D/g, "");
   const fullPhone = cleanPhone.startsWith("57") ? cleanPhone : `57${cleanPhone}`;
   const greeting = storeName
-    ? `Hola Supermercados Betel (${storeName}), quiero hacer un pedido a domicilio`
-    : "Hola Supermercados Betel, quiero hacer un pedido a domicilio";
+    ? `Hola Supermercados Betel (${storeName}), necesito información sobre esta sede`
+    : "Hola Supermercados Betel, necesito información sobre sus sedes";
   return `https://wa.me/${fullPhone}?text=${encodeURIComponent(greeting)}`;
 }
 
@@ -193,12 +218,39 @@ function buildWhatsAppGeneralUrl(phone = ATENCION_GENERAL_PHONE): string {
 }
 
 function renderFormattedText(text: string): ReactNode {
-  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+  const parts = text.split(/(\*\*[^*]+\*\*|carrito\.supermercadobetel\.co)/g);
   return parts.map((part, idx) => {
+    if (part === CARRITO_DISPLAY) {
+      return (
+        <a
+          key={idx}
+          href={CARRITO_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="font-bold text-orange-600 underline decoration-orange-300 underline-offset-2 hover:text-orange-700"
+        >
+          {part}
+        </a>
+      );
+    }
     if (part.startsWith("**") && part.endsWith("**")) {
+      const inner = part.slice(2, -2);
+      if (inner === CARRITO_DISPLAY) {
+        return (
+          <a
+            key={idx}
+            href={CARRITO_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-bold text-orange-600 underline decoration-orange-300 underline-offset-2 hover:text-orange-700"
+          >
+            {inner}
+          </a>
+        );
+      }
       return (
         <strong key={idx} className="font-bold text-slate-900">
-          {part.slice(2, -2)}
+          {inner}
         </strong>
       );
     }
@@ -262,7 +314,7 @@ export interface MunicipioInfo {
   regex: RegExp;
 }
 
-export const MUNICIPIOS_BETEL: MunicipioInfo[] = [
+const MUNICIPIOS_BETEL: MunicipioInfo[] = [
   {
     key: "cucuta",
     nombre: "Cúcuta",
@@ -285,7 +337,7 @@ export const MUNICIPIOS_BETEL: MunicipioInfo[] = [
   },
 ];
 
-export const MUNICIPIOS_NO_DISPONIBLES: { nombre: string; regex: RegExp }[] = [
+const MUNICIPIOS_NO_DISPONIBLES: { nombre: string; regex: RegExp }[] = [
   { nombre: "El Zulia", regex: /\b(el zulia|zulia)\b/ },
   { nombre: "San Cayetano", regex: /\b(san cayetano|sancayetano)\b/ },
   { nombre: "Pamplona", regex: /\b(pamplona)\b/ },
@@ -296,7 +348,7 @@ export const MUNICIPIOS_NO_DISPONIBLES: { nombre: string; regex: RegExp }[] = [
   { nombre: "Medellín", regex: /\b(medellin|medellin)\b/ },
 ];
 
-export function getStoresByMunicipio(municipioKey: string, stores: ChatStoreAction[]): ChatStoreAction[] {
+function getStoresByMunicipio(municipioKey: string, stores: ChatStoreAction[]): ChatStoreAction[] {
   return stores.filter((s) => {
     const sCity = normalizeUserText(s.ciudad || "");
     const sName = normalizeUserText(s.nombre || "");
@@ -334,7 +386,7 @@ function getInitialMessages(): ChatMessage[] {
   return [
     newMessage(
       "assistant",
-      "¡Hola! Soy el asistente virtual de **Supermercados Betel** 🛒.\n\nPuedo ayudarte a:\n• 🚚 **Pedir un domicilio** eligiendo tu sede para ir a WhatsApp\n• 📍 **Ver direcciones** y abrir nuestras sedes en **Google Maps**\n• 💼 **Consultar vacantes de empleo**, promociones y cafeterías\n• 📞 Comunicarte con **Atención General Betel y PQRS (317 679 7058)**\n\n¿En qué te puedo colaborar hoy?",
+      "¡Hola! Soy el asistente virtual de **Supermercados Betel** 🛒.\n\nPuedo ayudarte a:\n• 🚚 **Pedir un domicilio** en **Carrito Betel** (**carrito.supermercadobetel.co**) de 7:00 a. m. a 7:00 p. m.\n• 📍 **Ver direcciones** y abrir nuestras sedes en **Google Maps**\n• 💼 **Consultar vacantes de empleo**, promociones y cafeterías\n• 📋 **Radicar una PQRS oficial** o consultar el avance de tu caso\n\n¿En qué te puedo colaborar hoy?",
     ),
   ];
 }
@@ -383,7 +435,6 @@ export default function BetelChatBox({
   const [session] = useState<string>(getInitialSession);
   const [sending, setSending] = useState(false);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
-  const [selectingOrderStore, setSelectingOrderStore] = useState(false);
 
   // Guardar mensajes en sessionStorage cada vez que cambien para mantener la conversación activa
   useEffect(() => {
@@ -398,6 +449,10 @@ export default function BetelChatBox({
   const [showCaseForm, setShowCaseForm] = useState(false);
   const [caseType, setCaseType] = useState<TipoCaso>("PETICION");
   const [caseStep, setCaseStep] = useState<CaseStep | null>(null);
+  const [stepHistory, setStepHistory] = useState<CaseStep[]>([]);
+  const [skipTypeStep, setSkipTypeStep] = useState(false);
+  const [skipStoreStep, setSkipStoreStep] = useState(false);
+  const [submittingFeedbackCode, setSubmittingFeedbackCode] = useState<string | null>(null);
   const [caseData, setCaseData] = useState<CaseData>({
     nombre: "",
     telefono: "",
@@ -419,7 +474,7 @@ export default function BetelChatBox({
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
-  }, [messages, sending, showCaseForm, selectingOrderStore]);
+  }, [messages, sending, showCaseForm]);
 
   // Asegura que en móvil al abrir el teclado el scroll se mantenga en el último mensaje
   useEffect(() => {
@@ -448,12 +503,14 @@ export default function BetelChatBox({
   const resetChat = () => {
     setShowCaseForm(false);
     setCaseStep(null);
-    setSelectingOrderStore(false);
+    setStepHistory([]);
+    setSkipTypeStep(false);
+    setSkipStoreStep(false);
     setCaseData({ nombre: "", telefono: "", correo: "", tienda: "", descripcion: "" });
     const freshMessages = [
       newMessage(
         "assistant",
-        "Conversación reiniciada. ¿En qué más puedo orientarte hoy? Puedes pedir un domicilio por sede, abrir direcciones en Google Maps o consultar sobre Supermercados Betel.",
+        "Conversación reiniciada. ¿En qué más puedo orientarte hoy? Puedes pedir un domicilio en Carrito Betel (carrito.supermercadobetel.co, de 7:00 a. m. a 7:00 p. m.), abrir direcciones en Google Maps, consultar promociones o radicar una PQRS.",
       ),
     ];
     setMessages(freshMessages);
@@ -466,52 +523,70 @@ export default function BetelChatBox({
     }
   };
 
-  // Inicia el flujo interactivo "¿De qué sede quieres pedir tu domicilio?"
+  // Inicia el flujo de domicilios invitando directamente a Carrito Betel (carrito.supermercadobetel.co)
   const startOrderFlow = () => {
     setShowCaseForm(false);
     setCaseStep(null);
-    setSelectingOrderStore(true);
+    setStepHistory([]);
     setMessages((current) => [
       ...current,
       newMessage("user", "Quiero pedir un domicilio"),
       newMessage(
         "assistant",
-        "¡Con mucho gusto! 🚚 **¿De qué sede quieres pedir tu domicilio?**\n\nSelecciona tu sede a continuación para mostrarte su número directo y abrirlo en WhatsApp:",
+        getCarritoScheduleMessage(),
         {
           intent: "select_order_store",
-          stores: sedesActions,
-          generalPhone: ATENCION_GENERAL_PHONE,
         },
       ),
     ]);
   };
 
-  // Cuando el usuario elige una sede para su domicilio
-  const handleSelectOrderStore = (store: ChatStoreAction) => {
-    setSelectingOrderStore(false);
-    setMessages((current) => [
-      ...current,
-      newMessage("user", `Sede ${store.nombre}`),
-      newMessage(
-        "assistant",
-        `¡Perfecto! 🚚 Para realizar tu pedido a domicilio en **Betel ${store.nombre}**, comunícate al número **${store.telefono}**.\n\n📍 **Dirección:** ${store.direccion}\n🕒 **Horario:** ${store.horario || "Habitual"}${store.servicio_nocturno ? `\n🌙 **${store.servicio_nocturno}**` : ""}\n\nToca el botón de abajo para abrir WhatsApp y hacer tu pedido:`,
-        {
-          intent: "order_store",
-          stores: [store],
-        },
-      ),
-    ]);
+  const handleCsatFeedback = async (messageId: string, codigo: string, valor: 1 | -1) => {
+    if (submittingFeedbackCode) return;
+    setSubmittingFeedbackCode(codigo);
+    try {
+      await callPqrsChat({
+        action: "feedback",
+        codigo,
+        satisfaccion: valor,
+      });
+      setMessages((current) => [
+        ...current.map((m) =>
+          m.id === messageId ? { ...m, csatValue: valor, canRateCsat: false } : m,
+        ),
+        valor === 1
+          ? newMessage(
+              "assistant",
+              "¡Muchas gracias por tu calificación! 😊 Nos alegra haber resuelto tu solicitud en Supermercados Betel.",
+            )
+          : newMessage(
+              "assistant",
+              `Lamentamos que la respuesta no haya sido suficiente. Hemos escalado tu solicitud **${codigo}** con **prioridad alta** para que nuestro equipo humano la revise personalmente. También puedes escribirnos por WhatsApp:`,
+              { intent: "pqrs_general", generalPhone: ATENCION_GENERAL_PHONE },
+            ),
+      ]);
+    } catch {
+      setMessages((current) => [
+        ...current,
+        newMessage(
+          "assistant",
+          "No pudimos registrar tu calificación en este momento. Si necesitas atención adicional, escríbenos por WhatsApp:",
+          { intent: "pqrs_general", generalPhone: ATENCION_GENERAL_PHONE },
+        ),
+      ]);
+    } finally {
+      setSubmittingFeedbackCode(null);
+    }
   };
 
   // Muestra directamente la tarjeta de Atención General Betel (317 679 7058) para PQRS
   const showAtencionGeneralPqrs = () => {
-    setSelectingOrderStore(false);
     setMessages((current) => [
       ...current,
       newMessage("user", "Atención al cliente / PQRS"),
       newMessage(
         "assistant",
-        `Para atender tus **Peticiones, Quejas, Reclamos, Sugerencias (PQRS)** o comunicarte con un asesor de servicio al cliente, escríbenos o llámanos a nuestra línea oficial:\n\n📞 **Atención General Betel**\n**Tel: ${ATENCION_GENERAL_DISPLAY}**\n\nToca cualquiera de los botones a continuación para abrirlo directamente:`,
+        `Para atender tus **Peticiones, Quejas, Reclamos, Sugerencias (PQRS)** o comunicarte con un asesor de servicio al cliente, escríbenos por WhatsApp a nuestra línea oficial:\n\n💬 **Atención General Betel**\n**WhatsApp: ${ATENCION_GENERAL_DISPLAY}**\n\nToca el botón a continuación para abrir WhatsApp directamente:`,
         {
           intent: "pqrs_general",
           generalPhone: ATENCION_GENERAL_PHONE,
@@ -554,24 +629,102 @@ export default function BetelChatBox({
     const matchedCity = MUNICIPIOS_BETEL.find((m) => m.regex.test(norm));
     const matchedUnsupportedCity = MUNICIPIOS_NO_DISPONIBLES.find((m) => m.regex.test(norm));
 
-    // Si estaba seleccionando sede de domicilio y escribe el nombre de una sede o municipio
-    if (selectingOrderStore) {
-      const matched = findActiveStore(norm);
-      if (matched) {
-        handleSelectOrderStore(matched);
-        return;
-      }
-      if (matchedCity) {
-        const cityStores = getStoresByMunicipio(matchedCity.key, sedesActions);
-        if (cityStores.length === 1) {
-          handleSelectOrderStore(cityStores[0]);
-          return;
-        }
-      }
-      setSelectingOrderStore(false);
+    // Si está en flujo interactivo paso a paso de PQRS (cuando ENABLE_PQRS_FLOW === true)
+    if (ENABLE_PQRS_FLOW && showCaseForm && caseStep) {
+      await answerCaseStep(text);
+      return;
     }
 
     setMessages((current) => [...current, newMessage("user", text)]);
+
+    // Si pregunta por consultar radicado en texto libre y el flujo PQRS está habilitado
+    if (ENABLE_PQRS_FLOW && isStatusLookupRequest(text)) {
+      openStatusLookup();
+      return;
+    }
+
+    // Consulta directa de radicado PQRS si escribe un código alfanumérico
+    if (ENABLE_PQRS_FLOW && /^[A-Fa-f0-9]{8,16}$/.test(text.replace(/[\s-]/g, ""))) {
+      const codigo = text.replace(/[\s-]/g, "").toUpperCase();
+      setSending(true);
+      try {
+        const data = await callPqrsChat({
+          action: "status",
+          codigo,
+        });
+        if (!data?.found) {
+          setMessages((current) => [
+            ...current,
+            newMessage(
+              "assistant",
+              "No encontré una solicitud con ese código en el sistema. Verifica que esté bien escrito (ejemplo: 8 a 16 letras y números) e inténtalo de nuevo.",
+            ),
+          ]);
+        } else {
+          const labels: Record<string, string> = {
+            PENDIENTE: "Recibida; está pendiente de revisión por el equipo Betel.",
+            EN_GESTION: "En gestión activa: el equipo Betel está atendiendo tu caso.",
+            RESUELTA: "Tu solicitud ha sido resuelta satisfactoriamente.",
+          };
+          const estado = labels[data.estado] ?? "El estado no está disponible.";
+          const fecha = data.created_at
+            ? new Intl.DateTimeFormat("es-CO", { dateStyle: "long" }).format(new Date(data.created_at))
+            : "";
+          const respuesta =
+            typeof data.respuesta === "string" && data.respuesta.trim()
+              ? `\n\n📌 Respuesta del equipo Betel:\n"${data.respuesta.trim()}"`
+              : "";
+          const puedeCalificar = data.estado === "RESUELTA" && data.satisfaccion == null;
+          setMessages((current) => [
+            ...current,
+            newMessage(
+              "assistant",
+              `📋 **Solicitud ${data.codigo}:**\n• Estado: **${estado}**${fecha ? `\n• Fecha: Radicada el ${fecha}` : ""}${respuesta}`,
+              puedeCalificar
+                ? {
+                    radicadoCodigo: data.codigo,
+                    canRateCsat: true,
+                  }
+                : undefined,
+            ),
+          ]);
+        }
+      } catch {
+        setMessages((current) => [
+          ...current,
+          newMessage(
+            "assistant",
+            "No pude consultar la solicitud en este momento. Inténtalo de nuevo más tarde con tu código.",
+          ),
+        ]);
+      } finally {
+        setSending(false);
+      }
+      return;
+    }
+
+    // 0. INTENT: Saludos y despedidas rápidas (0 llamadas al backend / 0 tokens)
+    if (/^(hola|holi|buenas|buenos dias|buenas tardes|buenas noches|hey|saludos)(\s+(betel|asistente|chat))?$/.test(norm)) {
+      setMessages((current) => [
+        ...current,
+        newMessage(
+          "assistant",
+          `¡Hola! 👋 Soy el asistente de **Supermercados Betel**. Puedo ayudarte con domicilios en **${CARRITO_DISPLAY}** (7:00 a. m. a 7:00 p. m.), sedes en Maps, promociones, vacantes o radicación/consulta de PQRS. ¿Qué necesitas hoy?`,
+        ),
+      ]);
+      return;
+    }
+
+    if (/^(chao|chau|adios|hasta luego|hasta pronto|nos vemos)( betel| asistente)?$/.test(norm) || /^(a+ )?(ok(ay|ey)? )?(muchas )?gracias( a ti)?$/.test(norm)) {
+      setMessages((current) => [
+        ...current,
+        newMessage(
+          "assistant",
+          "¡Con mucho gusto! 😊 Si necesitas algo más de Supermercados Betel, aquí estaré para ayudarte. ¡Que tengas un excelente día!",
+        ),
+      ]);
+      return;
+    }
 
     // 1. INTENT: Trabajo / Empleo / Vacantes / Ofertas de trabajo (NUNCA confundir con ofertas de supermercado)
     const isJobInquiry =
@@ -692,60 +845,62 @@ export default function BetelChatBox({
       return;
     }
 
-    // 2. INTENT: Domicilios / Pedidos
-    const isOrderInquiry = /\b(pedido|pedidos|domicilio|domicilios|domi|domis|comprar|compra|pedir|ordenar|llevar a casa|mercado a casa|mandar mercado|envio|envios)\b/.test(
-      norm,
-    );
-    if (isOrderInquiry) {
-      const store = findActiveStore(norm);
-      if (store) {
-        setMessages((current) => [
-          ...current,
-          newMessage(
-            "assistant",
-            `¡Excelente elección! 🚚 Para realizar tu pedido a domicilio en la sede **Betel ${store.nombre}**, comunícate al número **${store.telefono}**.\n\n📍 **Dirección:** ${store.direccion}\n🕒 **Horario:** ${store.horario || "Habitual"}${store.servicio_nocturno ? `\n🌙 **${store.servicio_nocturno}**` : ""}\n\nToca el botón a continuación para abrir WhatsApp y hacer tu pedido:`,
-            { intent: "order_store", stores: [store] },
-          ),
-        ]);
+    // 1.8 INTENT: Quejas, Reclamos, Problemas con pedidos o PQRS (prioridad sobre Domicilios)
+    const isComplaintOrPqrsInquiry =
+      /\b(pqrs|pqr|queja|quejas|reclamo|reclamos|peticion|peticiones|sugerencia|sugerencias|inconformidad|inconformidades|problema|problemas|falla|fallo|mal servicio|mala atencion|demora|demorado|tardanza|no llego|no me llego|llego mal|llego incompleto|incompleto|faltante|faltaron|danado|vencido|podrido|cobraron de mas|devolucion|reembolso|cancelar pedido|cancelar domicilio|garantia|asesor|hablar con un asesor|servicio al cliente|atencion al cliente)\b/.test(
+        norm,
+      );
+
+    if (isComplaintOrPqrsInquiry) {
+      if (ENABLE_PQRS_FLOW) {
+        if (isStatusLookupRequest(text)) {
+          openStatusLookup();
+        } else {
+          let detectedType: TipoCaso | undefined;
+          if (/\b(reclamo|reclamos|cobro|cobraron|doble|devolucion|reembolso|vencid|danad|podrid|no llego|incompleto|faltante|factura)\b/.test(norm)) {
+            detectedType = "RECLAMO";
+          } else if (/\b(queja|quejas|mal servicio|mala atencion|demora|groser|mal trato|inconformidad)\b/.test(norm)) {
+            detectedType = "QUEJA";
+          } else if (/\b(sugerencia|sugerencias|sugiero)\b/.test(norm)) {
+            detectedType = "SUGERENCIA";
+          } else if (/\b(asesor|hablar con un asesor)\b/.test(norm)) {
+            detectedType = "ASESOR";
+          } else if (/\b(peticion|peticiones)\b/.test(norm)) {
+            detectedType = "PETICION";
+          }
+          const detectedStore = findActiveStore(norm)?.nombre ?? "";
+          openCaseForm(detectedType ?? "PETICION", {
+            prefillType: Boolean(detectedType),
+            prefillStore: detectedStore,
+          });
+        }
         return;
       }
-
-      if (matchedCity) {
-        const cityStores = getStoresByMunicipio(matchedCity.key, sedesActions);
-        if (cityStores.length === 1) {
-          const single = cityStores[0];
-          setMessages((current) => [
-            ...current,
-            newMessage(
-              "assistant",
-              `¡Excelente elección! 🚚 Para realizar tu pedido a domicilio en **${matchedCity.nombre} (Betel ${single.nombre})**, comunícate al número **${single.telefono}**.\n\n📍 **Dirección:** ${single.direccion}\n🕒 **Horario:** ${single.horario || "Habitual"}${single.servicio_nocturno ? `\n🌙 **${single.servicio_nocturno}**` : ""}\n\nToca el botón a continuación para abrir WhatsApp y hacer tu pedido:`,
-              { intent: "order_store", stores: [single] },
-            ),
-          ]);
-          return;
-        }
-
-        if (cityStores.length > 1) {
-          setSelectingOrderStore(true);
-          setMessages((current) => [
-            ...current,
-            newMessage(
-              "assistant",
-              `¡Con mucho gusto! 🚚 En **${matchedCity.nombre}** contamos con **${cityStores.length} sedes**.\n\nSelecciona a continuación tu sede más cercana para mostrarte su número directo en WhatsApp:`,
-              { intent: "select_order_store", stores: cityStores, generalPhone: ATENCION_GENERAL_PHONE },
-            ),
-          ]);
-          return;
-        }
-      }
-
-      setSelectingOrderStore(true);
       setMessages((current) => [
         ...current,
         newMessage(
           "assistant",
-          `¡Con mucho gusto! 🚚 **¿De qué sede quieres pedir tu domicilio?**\n\nSelecciona tu sede a continuación entre nuestras ${sedesActions.length} sedes activas para mostrarte su número directo en WhatsApp:`,
-          { intent: "select_order_store", stores: sedesActions, generalPhone: ATENCION_GENERAL_PHONE },
+          `Con mucho gusto te ayudamos. Para atender tus **Peticiones, Quejas, Reclamos, Sugerencias (PQRS)**, inconvenientes con un pedido o comunicarte con un asesor, escríbenos por WhatsApp a nuestra línea oficial:\n\n💬 **Atención General Betel**\n**WhatsApp: ${ATENCION_GENERAL_DISPLAY}**\n\nToca el botón de abajo para escribirnos por WhatsApp:`,
+          {
+            intent: "pqrs_general",
+            generalPhone: ATENCION_GENERAL_PHONE,
+          },
+        ),
+      ]);
+      return;
+    }
+
+    // 2. INTENT: Domicilios / Pedidos -> Carrito Betel
+    const isOrderInquiry = /\b(pedido|pedidos|domicilio|domicilios|domi|domis|comprar|compra|pedir|ordenar|llevar a casa|mercado a casa|mandar mercado|envio|envios|carrito|tienda virtual|tienda online|comprar en linea|comprar online)\b/.test(
+      norm,
+    );
+    if (isOrderInquiry) {
+      setMessages((current) => [
+        ...current,
+        newMessage(
+          "assistant",
+          getCarritoScheduleMessage(),
+          { intent: "select_order_store" },
         ),
       ]);
       return;
@@ -771,7 +926,7 @@ export default function BetelChatBox({
             `${specificStore.tiene_cafeteria ? `• ☕ **Cafetería:** Disponible (${specificStore.horario_cafeteria || "Horario habitual"})\n` : ""}` +
             `\nPuedes pulsar abajo para ver la ruta en **Google Maps** o escribir directamente por **WhatsApp**:`,
           {
-            intent: "order_store",
+            intent: "store_info",
             stores: [specificStore],
           },
         ),
@@ -820,7 +975,7 @@ export default function BetelChatBox({
               `${singleStore.tiene_cafeteria ? `• ☕ **Cafetería:** Disponible (${singleStore.horario_cafeteria || "Horario habitual"})\n` : ""}` +
               `\nPuedes pulsar abajo para ver la ruta en **Google Maps** o escribir directamente por **WhatsApp**:`,
             {
-              intent: "order_store",
+              intent: "store_info",
               stores: [singleStore],
             },
           ),
@@ -940,7 +1095,7 @@ export default function BetelChatBox({
           `🪟 **Sedes de Supermercados Betel con Ventanilla Nocturna:**\n\n` +
             `Para tus compras en horario de la noche y madrugada, contamos con servicio de ventanilla en estas **${sedesVentanilla.length} sedes**:\n` +
             `${listaVentanilla}\n\n` +
-            `*(Nota: Recuerda que además contamos con **${sedes24.length} sedes 100% 24 Horas**: Prados del Este y Villa Mall).*` +
+            `*(Nota: Recuerda que además contamos con **${sedes24.length} sedes 100% 24 Horas**${sedes24.length > 0 ? `: ${sedes24.map((s) => s.nombre).join(", ")}` : ""}).*` +
             `\n\nPuedes pulsar en cualquiera de ellas abajo para ver su ubicación en **Google Maps** o escribir por **WhatsApp**:`,
           {
             intent: "stores_list",
@@ -982,6 +1137,52 @@ export default function BetelChatBox({
       return;
     }
 
+    // 5.5 INTENT: Puntos Betel, Agua Purificada, Servicios y Sostenibilidad (0 tokens)
+    if (/\b(puntos betel|fidelizacion|acumular puntos|redimir puntos|club betel)\b/.test(norm)) {
+      setMessages((current) => [
+        ...current,
+        newMessage(
+          "assistant",
+          "⭐ **Programa de Fidelización Puntos Betel:**\n• Regístrate gratis con tu número de cédula directamente en caja en cualquiera de nuestras sedes.\n• Acumulas puntos por cada compra y puedes redimirlos por descuentos y premios para tu hogar.",
+        ),
+      ]);
+      return;
+    }
+
+    if (/\b(agua purificada|botellon|botellones|recarga de agua|dispensador)\b/.test(norm)) {
+      setMessages((current) => [
+        ...current,
+        newMessage(
+          "assistant",
+          "💧 **Agua Purificada Betel:**\nContamos con puntos de recarga de botellones con sistema de ultrapurificación (filtración avanzada, ósmosis inversa, luz UV y ozono), garantizando agua pura y económica para tu familia.",
+        ),
+      ]);
+      return;
+    }
+
+    if (/\b(sostenibilidad|sostenible|paneles solares|energia solar|reciclaje|economia circular|medio ambiente)\b/.test(norm)) {
+      setMessages((current) => [
+        ...current,
+        newMessage(
+          "assistant",
+          "🌱 **Sostenibilidad en Supermercados Betel:**\n• ☀️ **Energía Solar:** implementamos paneles solares en nuestras sedes para generar energía limpia.\n• ♻️ **Economía Circular:** recuperamos cartón y plásticos apoyando fundaciones sociales de Norte de Santander.",
+        ),
+      ]);
+      return;
+    }
+
+    if (/\b(servicio|servicios|que ofrecen|beneficios)\b/.test(norm) && !isCafeteriaQuery) {
+      setMessages((current) => [
+        ...current,
+        newMessage(
+          "assistant",
+          `✨ **Servicios de Supermercados Betel:**\n• 🚚 **Domicilios en Carrito Betel** (${CARRITO_DISPLAY}, de 7:00 a. m. a 7:00 p. m.)\n• ⭐ **Puntos Betel:** acumula y redime puntos con tu cédula\n• ☕ **Cafeterías y Panadería Betel**\n• 💧 **Agua Purificada Betel**\n• 🌙 **Sedes 24 Horas y Ventanilla Nocturna**`,
+          { intent: "select_order_store" },
+        ),
+      ]);
+      return;
+    }
+
     // 6. INTENT: Consulta general de sedes / direcciones / puntos de venta
     const isAllStoresQuery =
       /\b(sedes|sede|sucursales|sucursal|tiendas|tienda|puntos de venta|donde estan|donde quedan|donde los encuentro|donde estan ubicados|ubicaciones|direcciones|lista de tiendas|lista de sedes)\b/.test(
@@ -1007,18 +1208,6 @@ export default function BetelChatBox({
       return;
     }
 
-    // Si está en flujo interactivo paso a paso de PQRS (cuando ENABLE_PQRS_FLOW === true)
-    if (ENABLE_PQRS_FLOW && showCaseForm && caseStep) {
-      await answerCaseStep(text);
-      return;
-    }
-
-    // Si pregunta por consultar radicado en texto libre y el flujo PQRS está habilitado
-    if (ENABLE_PQRS_FLOW && isStatusLookupRequest(text)) {
-      openStatusLookup();
-      return;
-    }
-
     setSending(true);
     try {
       const contexto = [...messages].reverse().find((m) => m.role === "assistant")?.text ?? "";
@@ -1027,6 +1216,7 @@ export default function BetelChatBox({
         message: text,
         contexto,
         session_id: session,
+        enable_pqrs: ENABLE_PQRS_FLOW,
       });
 
       if (typeof data?.reply !== "string" || !data.reply.trim()) throw new Error("Respuesta vacía");
@@ -1034,8 +1224,16 @@ export default function BetelChatBox({
       const intent = (data.intent as ChatIntent) || "general";
       const storesFromApi = Array.isArray(data.stores) && data.stores.length > 0 ? (data.stores as ChatStoreAction[]) : undefined;
 
-      if (intent === "select_order_store") {
-        setSelectingOrderStore(true);
+      if (intent === "select_order_store" || intent === "order_store") {
+        setMessages((current) => [
+          ...current,
+          newMessage(
+            "assistant",
+            getCarritoScheduleMessage(),
+            { intent: "select_order_store" },
+          ),
+        ]);
+        return;
       }
 
       let replyText = data.reply.trim();
@@ -1047,47 +1245,34 @@ export default function BetelChatBox({
         ...current,
         newMessage("assistant", replyText, {
           intent,
-          stores:
-            intent === "stores_list" || intent === "select_order_store"
-              ? sedesActions
-              : storesFromApi,
+          stores: intent === "stores_list" ? sedesActions : storesFromApi,
           generalPhone: data.generalPhone || ATENCION_GENERAL_PHONE,
         }),
       ]);
     } catch {
       // Fallback local inteligente en caso de que no haya conexión momentánea
-      const matchedStore = findActiveStore(norm);
-
       if (/\b(pqrs|queja|reclamo|peticion|sugerencia|asesor)\b/.test(norm)) {
+        if (ENABLE_PQRS_FLOW) {
+          openCaseForm("QUEJA");
+        } else {
+          setMessages((current) => [
+            ...current,
+            newMessage(
+              "assistant",
+              `Para atender tus PQRS o hablar con un asesor, escríbenos por WhatsApp a **Atención General Betel (${ATENCION_GENERAL_DISPLAY})**:`,
+              { intent: "pqrs_general", generalPhone: ATENCION_GENERAL_PHONE },
+            ),
+          ]);
+        }
+      } else if (/\b(domicilio|domicilios|pedido|pedidos|pedir|comprar|carrito)\b/.test(norm)) {
         setMessages((current) => [
           ...current,
           newMessage(
             "assistant",
-            `Para atender tus PQRS o hablar con un asesor, comunícate con **Atención General Betel** al **Tel: ${ATENCION_GENERAL_DISPLAY}**:`,
-            { intent: "pqrs_general", generalPhone: ATENCION_GENERAL_PHONE },
+            getCarritoScheduleMessage(),
+            { intent: "select_order_store" },
           ),
         ]);
-      } else if (/\b(domicilio|pedido|pedir|comprar)\b/.test(norm)) {
-        if (matchedStore) {
-          setMessages((current) => [
-            ...current,
-            newMessage(
-              "assistant",
-              `Para pedir tu domicilio en **Betel ${matchedStore.nombre}**, comunícate al **${matchedStore.telefono}**:`,
-              { intent: "order_store", stores: [matchedStore] },
-            ),
-          ]);
-        } else {
-          setSelectingOrderStore(true);
-          setMessages((current) => [
-            ...current,
-            newMessage(
-              "assistant",
-              "¡Con mucho gusto! 🚚 **¿De qué sede quieres pedir tu domicilio?** Selecciona una sede a continuación:",
-              { intent: "select_order_store", stores: sedesActions },
-            ),
-          ]);
-        }
       } else {
         setMessages((current) => [
           ...current,
@@ -1104,20 +1289,32 @@ export default function BetelChatBox({
     }
   };
 
-  const openCaseForm = (type: TipoCaso) => {
+  const openCaseForm = (
+    type: TipoCaso,
+    options?: { prefillType?: boolean; prefillStore?: string },
+  ) => {
     if (!ENABLE_PQRS_FLOW) {
       showAtencionGeneralPqrs();
       return;
     }
+    const storePrefill = options?.prefillStore ?? "";
+    const hasPrefillType = Boolean(options?.prefillType);
     setCaseType(type);
-    setCaseData({ nombre: "", telefono: "", correo: "", tienda: "", descripcion: "" });
+    setSkipTypeStep(hasPrefillType);
+    setSkipStoreStep(Boolean(storePrefill));
+    setStepHistory([]);
+    setCaseData({ nombre: "", telefono: "", correo: "", tienda: storePrefill, descripcion: "" });
     setShowCaseForm(true);
     setCaseStep("initial-consent");
+    const prefillNote =
+      hasPrefillType || storePrefill
+        ? `\n\n✨ *Detecté automáticamente: ${hasPrefillType ? `tipo **${type}**` : ""}${hasPrefillType && storePrefill ? " · " : ""}${storePrefill ? `sede **${storePrefill}**` : ""} (puedes retroceder si deseas cambiarlo).*`
+        : "";
     setMessages((current) => [
       ...current,
       newMessage(
         "assistant",
-        "🔒 **Paso 1 de 7 — Autorización de Tratamiento de Datos:**\n\nTe guiaré paso a paso para radicar tu caso oficial ante Supermercados Betel.\n\nPara poder gestionar tu solicitud y notificarte la respuesta, ¿autorizas el tratamiento de tus datos de contacto conforme a nuestra política de protección de datos?\n\n👇 **Selecciona una de las opciones abajo para continuar:**",
+        `🔒 **Paso 1 de 7 — Autorización de Tratamiento de Datos:**\n\nTe guiaré paso a paso para radicar tu caso oficial ante Supermercados Betel.${prefillNote}\n\nPara poder gestionar tu solicitud y notificarte la respuesta, ¿autorizas el tratamiento de tus datos de contacto conforme a nuestra política de protección de datos?\n\n👇 **Selecciona una de las opciones abajo para continuar:**`,
       ),
     ]);
   };
@@ -1127,6 +1324,7 @@ export default function BetelChatBox({
       showAtencionGeneralPqrs();
       return;
     }
+    setStepHistory([]);
     setShowCaseForm(true);
     setCaseStep("status-code");
     setMessages((current) => [
@@ -1137,6 +1335,28 @@ export default function BetelChatBox({
       ),
     ]);
     setTimeout(() => inputRef.current?.focus(), 150);
+  };
+
+  const goBackCaseStep = () => {
+    if (!caseStep || stepHistory.length === 0 || sending) return;
+    const prevStep = stepHistory[stepHistory.length - 1];
+    setStepHistory((h) => h.slice(0, -1));
+    setCaseStep(prevStep);
+    const prompts: Record<CaseStep, string> = {
+      "initial-consent": "Volvimos al **Paso 1**: confirma si autorizas el tratamiento de tus datos.",
+      type: "Volvimos al **Paso 2**: elige el tipo de solicitud (**Petición**, **Queja**, **Reclamo** o **Sugerencia**).",
+      name: "Volvimos al **Paso 3**: escribe nuevamente tu **nombre completo**.",
+      phone: "Volvimos al **Paso 4**: escribe nuevamente tu **número de celular o WhatsApp**.",
+      email: "Volvimos al **Paso 5**: escribe tu **correo** o presiona **Omitir correo**.",
+      store: "Volvimos al **Paso 6**: selecciona la **sede relacionada** o presiona **Omitir sede**.",
+      description: "Volvimos al **Paso 7**: corrige o amplía el **detalle de lo sucedido**.",
+      consent: "Revisa el resumen arriba para confirmar tu solicitud.",
+      "status-code": "Escribe el código alfanumérico de tu radicado.",
+    };
+    setMessages((current) => [...current, newMessage("assistant", `↩️ ${prompts[prevStep]}`)]);
+    if (["name", "phone", "email", "description", "status-code"].includes(prevStep)) {
+      setTimeout(() => inputRef.current?.focus(), 150);
+    }
   };
 
   const answerCaseStep = async (answer: string) => {
@@ -1152,6 +1372,9 @@ export default function BetelChatBox({
     if (["cancelar", "salir", "no gracias"].includes(normalized)) {
       setShowCaseForm(false);
       setCaseStep(null);
+      setStepHistory([]);
+      setSkipTypeStep(false);
+      setSkipStoreStep(false);
       setMessages((current) => [
         ...current,
         newMessage("user", value),
@@ -1163,17 +1386,28 @@ export default function BetelChatBox({
     if (caseStep === "initial-consent") {
       setMessages((current) => [...current, newMessage("user", value)]);
       if (/\b(si|acepto|autorizo|de acuerdo|claro|por supuesto)\b/.test(normalized)) {
-        setCaseStep("type");
-        setMessages((current) => [
-          ...current,
-          newMessage(
-            "assistant",
-            "📋 **Paso 2 de 7 — Tipo de Solicitud:**\n¿Qué tipo de trámite deseas radicar ante Supermercados Betel?\n\n👇 **Selecciona una de las opciones tocando los botones:**",
-          ),
-        ]);
+        setStepHistory(["initial-consent"]);
+        if (skipTypeStep) {
+          setCaseStep("name");
+          setMessages((current) => [
+            ...current,
+            newMessage("assistant", "✍️ **Paso 3 de 7 — Tu Nombre Completo:**\nPor favor escribe tu nombre y apellido en el **campo de texto de abajo 👇**"),
+          ]);
+          setTimeout(() => inputRef.current?.focus(), 150);
+        } else {
+          setCaseStep("type");
+          setMessages((current) => [
+            ...current,
+            newMessage(
+              "assistant",
+              "📋 **Paso 2 de 7 — Tipo de Solicitud:**\n¿Qué tipo de trámite deseas radicar ante Supermercados Betel?\n\n👇 **Selecciona una de las opciones tocando los botones:**",
+            ),
+          ]);
+        }
       } else {
         setShowCaseForm(false);
         setCaseStep(null);
+        setStepHistory([]);
         setMessages((current) => [
           ...current,
           newMessage(
@@ -1196,6 +1430,7 @@ export default function BetelChatBox({
       };
       const elegido = mapeoTipo[normalized] ?? caseType;
       setCaseType(elegido);
+      setStepHistory((h) => [...h, "type"]);
       setCaseStep("name");
       setMessages((current) => [
         ...current,
@@ -1216,10 +1451,11 @@ export default function BetelChatBox({
         return;
       }
       setCaseData((prev) => ({ ...prev, nombre: value }));
+      setStepHistory((h) => [...h, "name"]);
       setCaseStep("phone");
       setMessages((current) => [
         ...current,
-        newMessage("assistant", "📱 **Paso 4 de 7 — Teléfono o Celular:**\nEscribe tu número de celular o teléfono en el **campo de texto de abajo 👇** para notificarte avances y respuestas."),
+        newMessage("assistant", "📱 **Paso 4 de 7 — WhatsApp o Celular:**\nEscribe tu número de celular o WhatsApp en el **campo de texto de abajo 👇** para notificarte avances y respuestas."),
       ]);
       setTimeout(() => inputRef.current?.focus(), 150);
       return;
@@ -1231,12 +1467,13 @@ export default function BetelChatBox({
       if (soloNumeros.length < 7 || value.length > 20) {
         setMessages((current) => [
           ...current,
-          newMessage("assistant", "Por favor escribe un número de teléfono válido de al menos 7 dígitos en el **campo de texto de abajo 👇**"),
+          newMessage("assistant", "Por favor escribe un número de celular válido de al menos 7 dígitos en el **campo de texto de abajo 👇**"),
         ]);
         setTimeout(() => inputRef.current?.focus(), 150);
         return;
       }
       setCaseData((prev) => ({ ...prev, telefono: soloNumeros }));
+      setStepHistory((h) => [...h, "phone"]);
       setCaseStep("email");
       setMessages((current) => [
         ...current,
@@ -1261,14 +1498,27 @@ export default function BetelChatBox({
         return;
       }
       setCaseData((prev) => ({ ...prev, correo: omitir ? "" : value }));
-      setCaseStep("store");
-      setMessages((current) => [
-        ...current,
-        newMessage(
-          "assistant",
-          "🏬 **Paso 6 de 7 — Sede Relacionada (Opcional):**\n¿En cuál de nuestras sedes ocurrieron los hechos?\n\n👇 **Toca tu sede en los botones de abajo o presiona «Omitir sede»:**",
-        ),
-      ]);
+      setStepHistory((h) => [...h, "email"]);
+      if (skipStoreStep && caseData.tienda) {
+        setCaseStep("description");
+        setMessages((current) => [
+          ...current,
+          newMessage(
+            "assistant",
+            `📝 **Paso 7 de 7 — Detalle de lo sucedido (Sede: ${caseData.tienda}):**\nPor favor describe con claridad lo ocurrido o tu comentario en el **campo de texto de abajo 👇** *(mínimo 10 caracteres)*.`,
+          ),
+        ]);
+        setTimeout(() => inputRef.current?.focus(), 150);
+      } else {
+        setCaseStep("store");
+        setMessages((current) => [
+          ...current,
+          newMessage(
+            "assistant",
+            "🏬 **Paso 6 de 7 — Sede Relacionada (Opcional):**\n¿En cuál de nuestras sedes ocurrieron los hechos?\n\n👇 **Toca tu sede en los botones de abajo o presiona «Omitir sede»:**",
+          ),
+        ]);
+      }
       return;
     }
 
@@ -1282,6 +1532,7 @@ export default function BetelChatBox({
       );
       const tienda = omitir ? "" : matchedStore?.nombre || value;
       setCaseData((prev) => ({ ...prev, tienda }));
+      setStepHistory((h) => [...h, "store"]);
       setCaseStep("description");
       setMessages((current) => [
         ...current,
@@ -1296,16 +1547,17 @@ export default function BetelChatBox({
 
     if (caseStep === "description") {
       setMessages((current) => [...current, newMessage("user", value)]);
-      if (value.length < 10) {
+      if (value.length < 10 || value.length > 3000) {
         setMessages((current) => [
           ...current,
-          newMessage("assistant", "La descripción debe tener al menos 10 caracteres para que nuestro equipo pueda atenderte adecuadamente. Escríbela en el **campo de texto de abajo 👇**"),
+          newMessage("assistant", "La descripción debe tener al menos 10 caracteres (máximo 3000) para que nuestro equipo pueda atenderte adecuadamente. Escríbela en el **campo de texto de abajo 👇**"),
         ]);
         setTimeout(() => inputRef.current?.focus(), 150);
         return;
       }
       const dataFinal = { ...caseData, descripcion: value };
       setCaseData(dataFinal);
+      setStepHistory((h) => [...h, "description"]);
       setCaseStep("consent");
 
       const tipoLabels: Record<TipoCaso, string> = {
@@ -1322,7 +1574,7 @@ export default function BetelChatBox({
         `Por favor verifica que todos tus datos estén correctos antes de enviarla:\n\n` +
         `• **Tipo de solicitud:** ${tipoDisplay}\n` +
         `• **Nombre del solicitante:** ${dataFinal.nombre}\n` +
-        `• **Teléfono de contacto:** ${dataFinal.telefono}\n` +
+        `• **WhatsApp / Teléfono:** ${dataFinal.telefono}\n` +
         `• **Correo electrónico:** ${dataFinal.correo || "*(No registrado / Omitido)*"}\n` +
         `• **Sede relacionada:** ${dataFinal.tienda ? `Supermercado Betel ${dataFinal.tienda}` : "*(General / No especificada)*"}\n` +
         `• **Detalle de lo ocurrido:**\n` +
@@ -1363,17 +1615,43 @@ export default function BetelChatBox({
             website: "",
           });
 
-          const codigo = res.codigo;
+          if (!res?.ok || !res?.codigo) {
+            throw new Error(res?.error || "No se pudo registrar la solicitud.");
+          }
+          const codigo = String(res.codigo);
           setShowCaseForm(false);
           setCaseStep(null);
-          setMessages((current) => [
-            ...current,
-            newMessage(
-              "assistant",
-              `🎉 **¡Tu solicitud ha sido radicada con éxito en Supermercados Betel!**\n\nTu código de radicado oficial es:\n👉 **${codigo}**\n\nNuestro equipo atenderá tu caso en los términos legales vigentes. Guarda este código para consultar el avance en cualquier momento desde este chat o con nuestro equipo.`,
-              { isRadicado: true, radicadoCodigo: codigo },
-            ),
-          ]);
+          setStepHistory([]);
+          setSkipTypeStep(false);
+          setSkipStoreStep(false);
+
+          if (res.procesado_automaticamente && typeof res.respuesta_automatica === "string" && res.respuesta_automatica.trim()) {
+            setMessages((current) => [
+              ...current,
+              newMessage(
+                "assistant",
+                `🎉 **¡Tu solicitud fue radicada y respondida de inmediato en Supermercados Betel!**\n\nTu código de radicado oficial es:\n👉 **${codigo}**\n\n💬 **Respuesta de Supermercados Betel:**\n${res.respuesta_automatica.trim()}`,
+                {
+                  isRadicado: true,
+                  radicadoCodigo: codigo,
+                  canRateCsat: true,
+                },
+              ),
+            ]);
+          } else {
+            const notaPrioridad =
+              res.prioridad === "ALTA"
+                ? "Tu caso fue marcado con **prioridad alta** para revisión humana por nuestro equipo de Atención al Cliente."
+                : "Nuestro equipo humano revisará tu caso para darte una respuesta oportuna.";
+            setMessages((current) => [
+              ...current,
+              newMessage(
+                "assistant",
+                `🎉 **¡Tu solicitud ha sido radicada con éxito en Supermercados Betel!**\n\nTu código de radicado oficial es:\n👉 **${codigo}**\n\n${notaPrioridad} Guarda este código para consultar el avance y la respuesta en cualquier momento desde este chat.`,
+                { isRadicado: true, radicadoCodigo: codigo },
+              ),
+            ]);
+          }
         } catch (error) {
           const errorMsg = error instanceof Error ? error.message : "Error al registrar la solicitud.";
           setMessages((current) => [
@@ -1386,6 +1664,9 @@ export default function BetelChatBox({
       } else {
         setShowCaseForm(false);
         setCaseStep(null);
+        setStepHistory([]);
+        setSkipTypeStep(false);
+        setSkipStoreStep(false);
         setMessages((current) => [
           ...current,
           newMessage("assistant", "Radicación cancelada. Tu solicitud no ha sido enviada. ¿En qué más puedo ayudarte?"),
@@ -1412,9 +1693,6 @@ export default function BetelChatBox({
           codigo,
         });
 
-        setShowCaseForm(false);
-        setCaseStep(null);
-
         if (!data?.found) {
           setMessages((current) => [
             ...current,
@@ -1422,19 +1700,34 @@ export default function BetelChatBox({
           ]);
           setTimeout(() => inputRef.current?.focus(), 150);
         } else {
+          setShowCaseForm(false);
+          setCaseStep(null);
           const labels: Record<string, string> = {
             PENDIENTE: "Recibida; está pendiente de revisión por el equipo Betel.",
             EN_GESTION: "En gestión activa: el equipo Betel está atendiendo tu caso.",
             RESUELTA: "Tu solicitud ha sido resuelta satisfactoriamente.",
           };
           const estado = labels[data.estado] ?? "El estado no está disponible.";
+          const fecha = data.created_at
+            ? new Intl.DateTimeFormat("es-CO", { dateStyle: "long" }).format(new Date(data.created_at))
+            : "";
           const respuesta =
             typeof data.respuesta === "string" && data.respuesta.trim()
               ? `\n\n📌 Respuesta del equipo Betel:\n"${data.respuesta.trim()}"`
               : "";
+          const puedeCalificar = data.estado === "RESUELTA" && data.satisfaccion == null;
           setMessages((current) => [
             ...current,
-            newMessage("assistant", `📋 **Solicitud ${data.codigo}:**\n• Estado: **${estado}**${respuesta}`),
+            newMessage(
+              "assistant",
+              `📋 **Solicitud ${data.codigo}:**\n• Estado: **${estado}**${fecha ? `\n• Fecha: Radicada el ${fecha}` : ""}${respuesta}`,
+              puedeCalificar
+                ? {
+                    radicadoCodigo: data.codigo,
+                    canRateCsat: true,
+                  }
+                : undefined,
+            ),
           ]);
         }
       } catch {
@@ -1475,7 +1768,6 @@ export default function BetelChatBox({
           return "Selecciona una opción arriba para continuar…";
       }
     }
-    if (selectingOrderStore) return "Elige una sede arriba o escríbela aquí…";
     return "Pregunta por domicilios, sedes, promociones, cafeterías…";
   };
 
@@ -1551,22 +1843,37 @@ export default function BetelChatBox({
       {/* Barra de progreso interactiva si está en radicación PQRS (solo cuando ENABLE_PQRS_FLOW === true) */}
       {ENABLE_PQRS_FLOW && showCaseForm && caseStep && STEP_LABELS[caseStep] && (
         <div className="border-b border-lime-100 bg-emerald-50/80 px-4 py-2">
-          <div className="flex items-center justify-between text-[11px]">
-            <span className="font-bold text-emerald-900">
-              Paso {STEP_LABELS[caseStep].paso} de {STEP_LABELS[caseStep].total}: {STEP_LABELS[caseStep].label}
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                setShowCaseForm(false);
-                setCaseStep(null);
-                setMessages((c) => [...c, newMessage("assistant", "Trámite cancelado. ¿Qué otra duda tienes?")]);
-              }}
-              className="text-[10px] font-semibold text-slate-500 hover:text-slate-800 underline"
-            >
-              Cancelar
-            </button>
-          </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-bold text-emerald-900">
+                Paso {STEP_LABELS[caseStep].paso} de {STEP_LABELS[caseStep].total}: {STEP_LABELS[caseStep].label}
+              </span>
+              <div className="flex items-center gap-3">
+                {stepHistory.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={goBackCaseStep}
+                    disabled={sending}
+                    className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-800 hover:text-emerald-950 disabled:opacity-40"
+                  >
+                    <ArrowLeft size={11} /> Paso anterior
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowCaseForm(false);
+                    setCaseStep(null);
+                    setStepHistory([]);
+                    setSkipTypeStep(false);
+                    setSkipStoreStep(false);
+                    setMessages((c) => [...c, newMessage("assistant", "Trámite cancelado. ¿Qué otra duda tienes?")]);
+                  }}
+                  className="text-[10px] font-semibold text-slate-500 hover:text-slate-800 underline"
+                >
+                  Cancelar
+                </button>
+              </div>
+            </div>
           <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-emerald-200/60">
             <div
               className="h-full rounded-full bg-emerald-600 transition-all duration-300"
@@ -1617,7 +1924,7 @@ export default function BetelChatBox({
                           Atención General Betel · PQRS
                         </p>
                         <p className="mt-0.5 font-mono text-sm font-black text-emerald-950">
-                          Tel: {ATENCION_GENERAL_DISPLAY}
+                          WhatsApp: {ATENCION_GENERAL_DISPLAY}
                         </p>
                       </div>
                       <span className="rounded-full bg-emerald-600/15 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
@@ -1629,44 +1936,61 @@ export default function BetelChatBox({
                         href={buildWhatsAppGeneralUrl(message.generalPhone || ATENCION_GENERAL_PHONE)}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-3 py-2 text-xs font-bold text-white shadow-sm transition active:scale-95"
+                        className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-3 py-2 text-xs font-bold text-white shadow-sm transition active:scale-95"
                       >
-                        <MessageCircle size={14} /> Abrir en WhatsApp
-                      </a>
-                      <a
-                        href={`tel:${message.generalPhone || ATENCION_GENERAL_PHONE}`}
-                        className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-emerald-300 bg-white hover:bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-900 transition active:scale-95"
-                      >
-                        <Phone size={14} /> Llamar
+                        <MessageCircle size={14} /> Escribir por WhatsApp
                       </a>
                     </div>
                   </div>
                 )}
 
-                {/* 2. Selector de Sede para Pedir Domicilio */}
+                {/* 1.1 Botones de Acción Directa para Flujo PQRS */}
+                {message.intent === "pqrs_flow" && (
+                  <div className="mt-3 flex flex-wrap gap-2 border-t border-emerald-100 pt-2.5">
+                    <button
+                      type="button"
+                      onClick={() => openCaseForm("QUEJA")}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white shadow-sm transition active:scale-95"
+                    >
+                      <CircleHelp size={13} /> Registrar nueva PQRS
+                    </button>
+                    <button
+                      type="button"
+                      onClick={openStatusLookup}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-800 transition"
+                    >
+                      <ShieldCheck size={13} className="text-blue-500" /> Consultar estado
+                    </button>
+                  </div>
+                )}
+
+                {/* 2. Invitación directa a Carrito Betel para Domicilios */}
                 {message.intent === "select_order_store" && (
-                  <div className="mt-3 space-y-2 rounded-2xl border border-orange-200/80 bg-orange-50/50 p-3">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-orange-800">
-                      Elige tu sede para pedir domicilio:
-                    </p>
-                    <div className="grid grid-cols-2 gap-1.5 max-h-48 overflow-y-auto pr-0.5">
-                      {(message.stores && message.stores.length > 0 ? message.stores : sedesActions).map((st) => (
-                        <button
-                          key={st.nombre}
-                          type="button"
-                          onClick={() => handleSelectOrderStore(st)}
-                          className="flex flex-col items-start rounded-xl border border-orange-200/90 bg-white px-2.5 py-2 text-left transition hover:border-orange-500 hover:bg-orange-50 active:scale-95 shadow-2xs"
-                        >
-                          <span className="flex items-center gap-1 text-xs font-bold text-slate-900">
-                            <ShoppingBag size={11} className="text-orange-500 shrink-0" />
-                            <span className="truncate">{st.nombre}</span>
-                          </span>
-                          <span className="mt-0.5 text-[10px] font-mono text-slate-500">
-                            {st.telefono}
-                          </span>
-                        </button>
-                      ))}
+                  <div className="mt-3 rounded-2xl border border-orange-300/90 bg-gradient-to-br from-orange-50 via-amber-50/60 to-white p-3 shadow-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-orange-800">
+                        Carrito Betel · Domicilios
+                      </span>
+                      <span className="rounded-full bg-orange-500/15 px-2 py-0.5 text-[10px] font-bold text-orange-800">
+                        Pedido en línea
+                      </span>
                     </div>
+                    <p className="mt-1 text-xs font-bold text-slate-900">
+                      Haz tu mercado fácil y rápido en Carrito Betel
+                    </p>
+                    <p className="mt-1 text-[11px] font-medium text-orange-900/90">
+                      🕒 Horario de domicilios: 7:00 a. m. a 7:00 p. m.
+                    </p>
+                    <a
+                      href={CARRITO_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-orange-500 to-orange-600 hover:from-orange-600 hover:to-orange-700 px-3 py-2.5 text-xs font-bold text-white shadow-sm transition active:scale-95"
+                    >
+                      <ShoppingCart size={14} />
+                      Continuar a Carrito Betel
+                      <ExternalLink size={12} />
+                    </a>
                   </div>
                 )}
 
@@ -1695,8 +2019,8 @@ export default function BetelChatBox({
                         onClick={startOrderFlow}
                         className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-700 hover:from-emerald-700 hover:to-emerald-800 px-3 py-2 text-xs font-bold text-white shadow-xs transition active:scale-95"
                       >
-                        <ShoppingBag size={14} />
-                        Pedir a domicilio (Elegir sede)
+                        <ShoppingCart size={14} />
+                        Pedir en Carrito Betel
                       </button>
                     </div>
                   </div>
@@ -1710,8 +2034,8 @@ export default function BetelChatBox({
                       onClick={startOrderFlow}
                       className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-700 hover:from-emerald-700 hover:to-emerald-800 px-3 py-2 text-xs font-bold text-white shadow-xs transition active:scale-95"
                     >
-                      <ShoppingBag size={14} />
-                      Pedir a domicilio esta oferta
+                      <ShoppingCart size={14} />
+                      Pedir en Carrito Betel
                     </button>
                     <button
                       type="button"
@@ -1724,11 +2048,23 @@ export default function BetelChatBox({
                   </div>
                 )}
 
-                {/* 3. Tarjeta de Domicilio de una Sede Específica (WhatsApp + Google Maps) */}
+                {/* 3. Tarjeta de Domicilio de una Sede Específica (Carrito Online + WhatsApp + Google Maps) */}
                 {(message.intent === "order_store" || message.intent === "store_info") &&
                   message.stores &&
                   message.stores.length > 0 && (
                     <div className="mt-3 space-y-2">
+                      {message.intent === "order_store" && (
+                        <a
+                          href={CARRITO_URL}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-orange-500 to-orange-600 hover:from-orange-600 hover:to-orange-700 px-3 py-2.5 text-xs font-bold text-white shadow-sm transition active:scale-95"
+                        >
+                          <ShoppingCart size={14} />
+                          Continuar a Carrito Betel
+                          <ExternalLink size={12} />
+                        </a>
+                      )}
                       {message.stores.map((st) => (
                         <div
                           key={st.nombre}
@@ -1745,12 +2081,12 @@ export default function BetelChatBox({
                           <p className="mt-1 text-[11px] text-slate-600">{st.direccion}</p>
                           <div className="mt-2.5 flex flex-col gap-1.5 sm:flex-row">
                             <a
-                              href={buildWhatsAppOrderUrl(st.telefono, st.nombre)}
+                              href={buildWhatsAppStoreUrl(st.telefono, st.nombre)}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-700 hover:from-emerald-700 hover:to-emerald-800 px-3 py-2 text-xs font-bold text-white shadow-sm transition active:scale-95"
                             >
-                              <MessageCircle size={14} /> Pedir por WhatsApp ({st.telefono})
+                              <MessageCircle size={14} /> Contactar sede ({st.telefono})
                             </a>
                             <a
                               href={buildGoogleMapsUrl(st)}
@@ -1798,7 +2134,7 @@ export default function BetelChatBox({
                             <ExternalLink size={10} />
                           </a>
                           <a
-                            href={buildWhatsAppOrderUrl(st.telefono, st.nombre)}
+                            href={buildWhatsAppStoreUrl(st.telefono, st.nombre)}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-2.5 py-1 text-[11px] font-bold text-white transition active:scale-95"
@@ -1904,6 +2240,47 @@ export default function BetelChatBox({
                   </div>
                 )}
 
+                {/* Encuesta rápida de satisfacción CSAT sobre respuesta resuelta */}
+                {message.radicadoCodigo && (message.canRateCsat || message.csatValue) && (
+                  <div className="mt-3 rounded-2xl border border-slate-200 bg-slate-50/90 p-3 text-xs">
+                    {message.csatValue ? (
+                      <p className="font-semibold text-slate-700">
+                        {message.csatValue === 1
+                          ? "👍 Calificaste esta solución como satisfactoria."
+                          : "👎 Solicitaste revisión humana adicional."}
+                      </p>
+                    ) : (
+                      <>
+                        <p className="font-bold text-slate-800">
+                          ¿Esta respuesta resolvió tu solicitud?
+                        </p>
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            disabled={submittingFeedbackCode === message.radicadoCodigo}
+                            onClick={() =>
+                              void handleCsatFeedback(message.id, message.radicadoCodigo!, 1)
+                            }
+                            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white transition active:scale-95 disabled:opacity-50"
+                          >
+                            <ThumbsUp size={13} /> Sí, quedé satisfecho
+                          </button>
+                          <button
+                            type="button"
+                            disabled={submittingFeedbackCode === message.radicadoCodigo}
+                            onClick={() =>
+                              void handleCsatFeedback(message.id, message.radicadoCodigo!, -1)
+                            }
+                            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-white hover:bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 transition active:scale-95 disabled:opacity-50"
+                          >
+                            <ThumbsDown size={13} /> Necesito más ayuda
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
+
                 <div
                   className={`mt-1.5 text-right font-mono text-[10px] ${
                     isUser ? "text-emerald-200" : "text-slate-400"
@@ -1939,20 +2316,32 @@ export default function BetelChatBox({
                 {caseStep === "initial-consent" && "🔒 Paso 1 de 7: Autorización de datos"}
                 {caseStep === "type" && "📋 Paso 2 de 7: Tipo de solicitud"}
                 {caseStep === "name" && "✍️ Paso 3 de 7: Tu nombre"}
-                {caseStep === "phone" && "📱 Paso 4 de 7: Teléfono de contacto"}
+                {caseStep === "phone" && "📱 Paso 4 de 7: WhatsApp o celular"}
                 {caseStep === "email" && "✉️ Paso 5 de 7: Correo (Opcional)"}
                 {caseStep === "store" && "🏬 Paso 6 de 7: Sede (Opcional)"}
                 {caseStep === "description" && "📝 Paso 7 de 7: Describe tu caso"}
                 {caseStep === "consent" && "✅ Confirmación final de envío"}
                 {caseStep === "status-code" && "🔍 Consulta de radicado"}
               </span>
-              <button
-                type="button"
-                onClick={() => void answerCaseStep("Cancelar")}
-                className="text-[11px] font-semibold text-rose-600 hover:text-rose-700 hover:underline"
-              >
-                Cancelar
-              </button>
+              <div className="flex items-center gap-3">
+                {stepHistory.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={goBackCaseStep}
+                    disabled={sending}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 hover:text-emerald-900 disabled:opacity-40"
+                  >
+                    <ArrowLeft size={11} /> Atrás
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => void answerCaseStep("Cancelar")}
+                  className="text-[11px] font-semibold text-rose-600 hover:text-rose-700 hover:underline"
+                >
+                  Cancelar
+                </button>
+              </div>
             </div>
 
             {/* Opciones según el paso */}
@@ -2097,12 +2486,12 @@ export default function BetelChatBox({
         <div className="border-t border-lime-100/70 bg-white/80 px-3 py-2">
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
             <a
-              href="https://carrito.supermercadobetel.co/"
+              href={CARRITO_URL}
               target="_blank"
               rel="noopener noreferrer"
               className="shrink-0 inline-flex items-center gap-1 rounded-xl border border-orange-200 bg-orange-50 px-2.5 py-1.5 font-bold text-orange-900 transition hover:bg-orange-100 active:scale-95"
             >
-              <ShoppingCart size={13} className="text-orange-600" /> Carrito de compras
+              <ShoppingCart size={13} className="text-orange-600" /> Carrito Betel
             </a>
             {ENABLE_PQRS_FLOW ? (
               <>
@@ -2127,7 +2516,7 @@ export default function BetelChatBox({
                 onClick={showAtencionGeneralPqrs}
                 className="shrink-0 inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50/70 px-2.5 py-1.5 font-semibold text-emerald-900 transition hover:bg-emerald-100 active:scale-95"
               >
-                <Phone size={13} className="text-emerald-700" /> Atención / PQRS ({ATENCION_GENERAL_DISPLAY})
+                <MessageCircle size={13} className="text-emerald-700" /> Atención / PQRS ({ATENCION_GENERAL_DISPLAY})
               </button>
             )}
             <button
