@@ -1,0 +1,17 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls",
+      "delegate_permission/common.get_login_creds"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "co.supermercadobetel.app",
+      "sha256_cert_fingerprints": [
+        "87:FD:82:85:56:86:45:00:E4:EB:CA:24:F2:D1:00:23:A9:30:95:33:E5:E7:08:4A:E6:B3:D8:3A:65:1B:D7:57",
+        "7C:5A:84:D5:FE:9C:B3:10:D6:A2:38:0F:D1:BE:0E:56:BB:7F:88:CB:D6:D5:5C:76:FC:2C:89:5B:1B:C2:E2:B6",
+        "D3:F2:83:8A:FF:13:A6:87:05:57:83:67:AD:A7:53:FD:1E:5F:17:24:73:9C:E8:15:28:E2:ED:5F:C2:F6:B6:CE"
+      ]
+    }
+  }
+]

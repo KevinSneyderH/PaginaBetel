@@ -2,11 +2,16 @@
   RewriteEngine On
   RewriteBase /
   RewriteRule ^index\.html$ - [L]
+  RewriteRule ^\.well-known/ - [L]
   RewriteCond %{REQUEST_FILENAME} !-f
   RewriteCond %{REQUEST_FILENAME} !-d
   RewriteCond %{REQUEST_FILENAME} !-l
   RewriteRule . /index.html [L]
 </IfModule>
+
+<Files "assetlinks.json">
+  ForceType application/json
+</Files>
 
 # Cache-Control: ensure index.html always fetches the latest version
 <IfModule mod_headers.c>
