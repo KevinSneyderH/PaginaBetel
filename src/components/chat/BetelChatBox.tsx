@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   ArrowUp,
   Briefcase,
+  Building2,
   Check,
   ChevronDown,
   CircleHelp,
@@ -26,6 +27,7 @@ import { assetPath } from "../../utils/assetPath";
 import { useSedes } from "../../utils/sedesApi";
 import { usePromotions } from "../../utils/promotionsApi";
 import { useVacancies } from "../../utils/vacantesApi";
+import { AREAS_CONTACTO, type AreaContacto } from "../../data/companyData";
 
 /**
  * SISTEMA DE GESTIÓN PQRS ACTIVO:
@@ -67,6 +69,7 @@ export type ChatIntent =
   | "pqrs_general"
   | "pqrs_flow"
   | "vacantes"
+  | "areas_contacto"
   | "general";
 
 export type ChatMessage = {
@@ -80,6 +83,7 @@ export type ChatMessage = {
   csatValue?: 1 | -1 | null;
   intent?: ChatIntent;
   stores?: ChatStoreAction[];
+  areas?: AreaContacto[];
   generalPhone?: string;
   resumenPqrs?: {
     tipo: string;
@@ -753,6 +757,33 @@ export default function BetelChatBox({
             intent: "vacantes",
           },
         ),
+      ]);
+      return;
+    }
+
+    // 1.45 INTENT: Comunicarse con un área en especial (WhatsApp directo por área)
+    const isGeneralAreaRequest =
+      /\b(area en especial|areas especiales|area especial|comunicarme con un area|comunicarte con un area|hablar con un area|contactar un area|directorio de areas|areas administrativas|areas betel|whatsapp de areas|algun area|alguna area)\b/.test(
+        norm,
+      );
+
+    const matchedAreas = AREAS_CONTACTO.filter((area) =>
+      area.palabrasClave.some((kw) => new RegExp(`\\b${kw}\\b`).test(norm)),
+    );
+
+    if (isGeneralAreaRequest || matchedAreas.length > 0) {
+      const areasAMostrar = matchedAreas.length > 0 && !isGeneralAreaRequest ? matchedAreas : AREAS_CONTACTO;
+      const textoAreas =
+        matchedAreas.length > 0 && !isGeneralAreaRequest
+          ? `🏢 **Contacto directo por WhatsApp (${areasAMostrar.map((a) => a.nombre).join(", ")}):**\nPulsa el botón de **WhatsApp** para comunicarte directamente con el área:`
+          : `🏢 **Comunícate con un área en especial de Betel:**\nElige el área con la que deseas hablar para ir directamente a su **WhatsApp**:`;
+
+      setMessages((current) => [
+        ...current,
+        newMessage("assistant", textoAreas, {
+          intent: "areas_contacto",
+          areas: areasAMostrar,
+        }),
       ]);
       return;
     }
@@ -2275,6 +2306,31 @@ export default function BetelChatBox({
                   </div>
                 )}
 
+                {/* 5.5 Tarjetas de contacto directo por WhatsApp con áreas especiales */}
+                {message.intent === "areas_contacto" && message.areas && message.areas.length > 0 && (
+                  <div className="mt-3 space-y-1.5 max-h-64 overflow-y-auto pr-1">
+                    {message.areas.map((area) => (
+                      <div
+                        key={area.id}
+                        className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/90 bg-slate-50/80 p-2.5 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-bold text-slate-900 truncate">{area.nombre}</p>
+                          <p className="text-[11px] text-slate-500 truncate">{area.descripcion}</p>
+                        </div>
+                        <a
+                          href={`https://wa.me/57${area.telefono}?text=${encodeURIComponent(`¡Hola ${area.nombre}! Me gustaría comunicarme con ustedes para una consulta.`)}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="shrink-0 inline-flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-2.5 py-1.5 text-[11px] font-bold text-white transition active:scale-95"
+                        >
+                          <MessageCircle size={12} /> WhatsApp
+                        </a>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
                 {/* Resumen de la Solicitud antes del envío final */}
                 {message.resumenPqrs && (
                   <div className="mt-3 overflow-hidden rounded-2xl border border-emerald-300 bg-emerald-50/90 p-3.5 text-xs text-slate-800 shadow-sm">
@@ -2624,6 +2680,13 @@ export default function BetelChatBox({
                 <MessageCircle size={13} className="text-emerald-700" /> Atención / PQRS ({ATENCION_GENERAL_DISPLAY})
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => void sendMessage(undefined, "Quiero comunicarme con un área en especial")}
+              className="shrink-0 inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50/70 px-2.5 py-1.5 font-semibold text-emerald-900 transition hover:bg-emerald-100 active:scale-95"
+            >
+              <Building2 size={13} className="text-emerald-700" /> Áreas especiales
+            </button>
             <button
               type="button"
               onClick={() => void sendMessage(undefined, "¿Cuáles son las direcciones de las sedes para abrir en Google Maps?")}

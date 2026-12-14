@@ -113,3 +113,63 @@ export const COMPANY_DATA = {
     ]
   }
 };
+
+export interface AreaContacto {
+  id: string;
+  nombre: string;
+  descripcion: string;
+  telefono: string;
+  telefonoMostrar: string;
+  palabrasClave: string[];
+}
+
+export const AREAS_CONTACTO: AreaContacto[] = [
+  {
+    id: 'tesoreria',
+    nombre: 'Tesorería BETEL',
+    descripcion: 'Tesorería y Contabilidad',
+    telefono: '3108838255',
+    telefonoMostrar: '+57 310 883 8255',
+    palabrasClave: ['tesoreria', 'contabilidad', 'pagos', 'cartera', 'facturacion'],
+  },
+  {
+    id: 'rrhh',
+    nombre: 'Recursos Humanos GEB',
+    descripcion: 'Talento Humano y Selección',
+    telefono: '3175177648',
+    telefonoMostrar: '+57 317 517 7648',
+    palabrasClave: ['recursos humanos', 'rrhh', 'talento humano', 'gestion humana'],
+  },
+  {
+    id: 'compras-cdi',
+    nombre: 'Jose Compras CDI',
+    descripcion: 'Compras Centro de Distribución (Comercial)',
+    telefono: '3176797047',
+    telefonoMostrar: '+57 317 679 7047',
+    palabrasClave: ['compras cdi', 'jose compras', 'cdi', 'comercial', 'compras'],
+  },
+  {
+    id: 'compras-supermercado',
+    nombre: 'Compras Supermercado Betel',
+    descripcion: 'Área Comercial y Compras',
+    telefono: '3208683232',
+    telefonoMostrar: '+57 320 868 3232',
+    palabrasClave: ['compras', 'comercial', 'proveedores', 'compras supermercado'],
+  },
+  {
+    id: 'director-operativo',
+    nombre: 'Director Operativo',
+    descripcion: 'Dirección Operativa y Directivos',
+    telefono: '3176797050',
+    telefonoMostrar: '+57 317 679 7050',
+    palabrasClave: ['director operativo', 'operativo', 'operaciones', 'directivo', 'directivos'],
+  },
+  {
+    id: 'sistemas',
+    nombre: 'Sistemas Grupo Empresarial Betel',
+    descripcion: 'Soporte y Tecnología',
+    telefono: '3175171990',
+    telefonoMostrar: '+57 317 517 1990',
+    palabrasClave: ['sistemas', 'tecnologia', 'soporte', 'ti'],
+  },
+];

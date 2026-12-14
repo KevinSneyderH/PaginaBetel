@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { MessageCircle, X, Search, Send, MapPin, Sparkles } from 'lucide-react';
+import { MessageCircle, X, Search, Send, MapPin, Sparkles, Building2 } from 'lucide-react';
 import type { Sede } from '../data/sedesData';
-import { COMPANY_DATA } from '../data/companyData';
+import { AREAS_CONTACTO, COMPANY_DATA, type AreaContacto } from '../data/companyData';
 import { useSedes } from '../utils/sedesApi';
 
 interface WhatsAppModalProps {
@@ -12,7 +12,9 @@ interface WhatsAppModalProps {
 
 export function WhatsAppModal({ isOpen, onClose, initialSede }: WhatsAppModalProps) {
   const { sedes } = useSedes();
+  const [activeTab, setActiveTab] = useState<'sedes' | 'areas'>('sedes');
   const [selectedSede, setSelectedSede] = useState<Sede | null>(initialSede || null);
+  const [selectedArea, setSelectedArea] = useState<AreaContacto | null>(null);
   const [customMessage, setCustomMessage] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
 
@@ -23,13 +25,24 @@ export function WhatsAppModal({ isOpen, onClose, initialSede }: WhatsAppModalPro
     s.city.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
+  const filteredAreas = AREAS_CONTACTO.filter((a) => {
+    const q = searchTerm.toLowerCase();
+    return (
+      a.nombre.toLowerCase().includes(q) ||
+      a.descripcion.toLowerCase().includes(q) ||
+      a.palabrasClave.some((k) => k.includes(q))
+    );
+  });
+
   const activeSede = selectedSede || initialSede;
 
-  const handleSend = (phone: string, sedeName?: string) => {
+  const handleSend = (phone: string, targetName?: string, isArea = false) => {
     const text = customMessage.trim()
       ? customMessage.trim()
-      : sedeName
-      ? `¡Hola Supermercado Betel ${sedeName}! Me gustaría hacer un pedido o solicitar información.`
+      : targetName
+      ? isArea
+        ? `¡Hola ${targetName}! Me gustaría comunicarme con ustedes para realizar una consulta.`
+        : `¡Hola Supermercado Betel ${targetName}! Me gustaría hacer un pedido o solicitar información.`
       : COMPANY_DATA.whatsappMessage;
 
     const url = `https://wa.me/57${phone}?text=${encodeURIComponent(text)}`;
@@ -80,8 +93,42 @@ export function WhatsAppModal({ isOpen, onClose, initialSede }: WhatsAppModalPro
               Chatear
             </button>
           </div>
-          <div className="text-xs font-bold text-slate-400 uppercase tracking-wider pt-2">
-            O selecciona tu sede más cercana:
+          {/* Selector de modo: Sedes o Áreas Especiales */}
+          <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-slate-100 p-1">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('sedes');
+                setSearchTerm('');
+              }}
+              className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold transition-all cursor-pointer ${
+                activeTab === 'sedes'
+                  ? 'bg-white text-emerald-800 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <MapPin className="w-3.5 h-3.5" /> Sedes
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('areas');
+                setSearchTerm('');
+              }}
+              className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold transition-all cursor-pointer ${
+                activeTab === 'areas'
+                  ? 'bg-white text-emerald-800 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Building2 className="w-3.5 h-3.5" /> Áreas especiales
+            </button>
+          </div>
+
+          <div className="text-xs font-bold text-slate-400 uppercase tracking-wider pt-1">
+            {activeTab === 'sedes'
+              ? 'O selecciona tu sede más cercana:'
+              : 'Comunícate con un área en especial por WhatsApp:'}
           </div>
 
           {/* Search Box */}
@@ -89,39 +136,71 @@ export function WhatsAppModal({ isOpen, onClose, initialSede }: WhatsAppModalPro
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              placeholder="Buscar sede (ej. Prados, Boconó, Patios...)"
+              placeholder={
+                activeTab === 'sedes'
+                  ? 'Buscar sede (ej. Prados, Boconó, Patios...)'
+                  : 'Buscar área (ej. Tesorería, RRHH, Compras, Sistemas...)'
+              }
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="w-full pl-9 pr-3 py-2 bg-slate-50 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 placeholder-slate-400 focus:outline-none focus:border-emerald-500"
             />
           </div>
 
-          {/* Sedes List */}
-          <div className="max-h-52 overflow-y-auto space-y-2 pr-1">
-            {filteredSedes.map((sede) => (
-              <button
-                key={sede.id}
-                onClick={() => setSelectedSede(sede)}
-                className={`w-full text-left p-3 rounded-xl border transition-all flex items-center justify-between text-xs cursor-pointer ${
-                  activeSede?.id === sede.id
-                    ? 'border-emerald-500 bg-emerald-50/70 text-slate-900 font-bold'
-                    : 'border-slate-100 bg-slate-50/50 hover:bg-slate-100 text-slate-700'
-                }`}
-              >
-                <div>
-                  <div className="font-bold flex items-center gap-1.5">
-                    <MapPin className="w-3.5 h-3.5 text-emerald-700" />
-                    <span>{sede.name}</span>
-                    <span className="text-[10px] text-slate-400">({sede.city})</span>
+          {/* Sedes or Areas List */}
+          {activeTab === 'sedes' ? (
+            <div className="max-h-52 overflow-y-auto space-y-2 pr-1">
+              {filteredSedes.map((sede) => (
+                <button
+                  key={sede.id}
+                  onClick={() => setSelectedSede(sede)}
+                  className={`w-full text-left p-3 rounded-xl border transition-all flex items-center justify-between text-xs cursor-pointer ${
+                    activeSede?.id === sede.id
+                      ? 'border-emerald-500 bg-emerald-50/70 text-slate-900 font-bold'
+                      : 'border-slate-100 bg-slate-50/50 hover:bg-slate-100 text-slate-700'
+                  }`}
+                >
+                  <div>
+                    <div className="font-bold flex items-center gap-1.5">
+                      <MapPin className="w-3.5 h-3.5 text-emerald-700" />
+                      <span>{sede.name}</span>
+                      <span className="text-[10px] text-slate-400">({sede.city})</span>
+                    </div>
+                    <div className="text-[11px] text-slate-500 mt-0.5">{sede.address}</div>
                   </div>
-                  <div className="text-[11px] text-slate-500 mt-0.5">{sede.address}</div>
-                </div>
-                <div className="text-right shrink-0">
-                  <span className="font-semibold text-emerald-700">{sede.phone}</span>
-                </div>
-              </button>
-            ))}
-          </div>
+                  <div className="text-right shrink-0">
+                    <span className="font-semibold text-emerald-700">{sede.phone}</span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="max-h-52 overflow-y-auto space-y-2 pr-1">
+              {filteredAreas.map((area) => (
+                <button
+                  key={area.id}
+                  type="button"
+                  onClick={() => setSelectedArea(area)}
+                  className={`w-full text-left p-3 rounded-xl border transition-all flex items-center justify-between gap-2 text-xs cursor-pointer ${
+                    selectedArea?.id === area.id
+                      ? 'border-emerald-500 bg-emerald-50/70 text-slate-900 font-bold'
+                      : 'border-slate-100 bg-slate-50/50 hover:bg-slate-100 text-slate-700'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <div className="font-bold flex items-center gap-1.5">
+                      <Building2 className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                      <span className="truncate">{area.nombre}</span>
+                    </div>
+                    <div className="text-[11px] text-slate-500 mt-0.5">{area.descripcion}</div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <span className="font-semibold text-emerald-700">{area.telefonoMostrar}</span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
 
           {/* Message Input */}
           <div className="pt-2">
@@ -146,7 +225,9 @@ export function WhatsAppModal({ isOpen, onClose, initialSede }: WhatsAppModalPro
         {/* Footer / Send */}
         <div className="p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-3">
           <div className="text-[11px] text-slate-500">
-            {activeSede ? (
+            {activeTab === 'areas' && selectedArea ? (
+              <span>Área elegida: <strong className="text-slate-800">{selectedArea.nombre}</strong></span>
+            ) : activeTab === 'sedes' && activeSede ? (
               <span>Sede elegida: <strong className="text-slate-800">{activeSede.name}</strong></span>
             ) : (
               <span>Línea Central Betel</span>
@@ -154,8 +235,10 @@ export function WhatsAppModal({ isOpen, onClose, initialSede }: WhatsAppModalPro
           </div>
           <button
             onClick={() =>
-              activeSede
-                ? handleSend(activeSede.phone, activeSede.name)
+              activeTab === 'areas' && selectedArea
+                ? handleSend(selectedArea.telefono, selectedArea.nombre, true)
+                : activeTab === 'sedes' && activeSede
+                ? handleSend(activeSede.phone, activeSede.name, false)
                 : handleSend(COMPANY_DATA.generalPhone)
             }
             className="inline-flex items-center gap-2 px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-md transition-all cursor-pointer"
