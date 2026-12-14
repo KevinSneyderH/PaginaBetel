@@ -17,9 +17,9 @@ export const PROMOS_DATA: PromoDay[] = [
     dayName: 'Lunes',
     shortDay: 'LUN',
     title: 'Lunes de Aseos',
-    description: 'Comienza tu semana ahorrando al máximo en los productos esenciales de la canasta familiar.',
+    description: 'Ofertas especiales en productos de aseo y limpieza para el cuidado de tu hogar.',
     badge: 'Descuentos Especiales',
-    highlights: ['Frutas y verduras frescas del campo', 'Granos y abarrotes', 'Ahorro directo en caja']
+    highlights: ['Detergentes y blanqueadores', 'Suavizantes y desinfectantes', 'Artículos de limpieza para el hogar']
   },
   {
     id: 'martes',
@@ -27,9 +27,9 @@ export const PROMOS_DATA: PromoDay[] = [
     dayName: 'Martes',
     shortDay: 'MAR',
     title: 'Martes de Pollo',
-    description: 'La huerta llega directamente a tu mesa con la mejor selección agrícola de nuestra región.',
-    badge: 'Cosecha Fresca',
-    highlights: ['Hortalizas y verduras seleccionadas', 'Frutas tropicales y de temporada', 'Calidad garantizada 100%']
+    description: 'Promociones especiales en pollo fresco y cortes seleccionados.',
+    badge: 'Precio Especial',
+    highlights: ['Pollo fresco seleccionado', 'Cortes de pollo para tus comidas', 'Calidad y frescura garantizada']
   },
   {
     id: 'miercoles',
@@ -37,9 +37,9 @@ export const PROMOS_DATA: PromoDay[] = [
     dayName: 'Miércoles',
     shortDay: 'MIÉ',
     title: 'Miércoles de Fruver',
-    description: 'Mitad de semana con promociones imperdibles en marcas líderes para el hogar.',
-    badge: 'Ofertas Familiares',
-    highlights: ['Lácteos, quesos y derivados', 'Panadería y pasabocas', 'Bebidas e hidratación']
+    description: 'Frutas, verduras y hortalizas frescas seleccionadas para tu mesa.',
+    badge: 'Cosecha Fresca',
+    highlights: ['Frutas frescas de temporada', 'Verduras y hortalizas seleccionadas', 'Calidad del campo a tu mesa']
   },
   {
     id: 'jueves',
@@ -47,9 +47,9 @@ export const PROMOS_DATA: PromoDay[] = [
     dayName: 'Jueves',
     shortDay: 'JUE',
     title: 'Jueves de Carnes Rojas',
-    description: 'Cortes premium de res, cerdo, pollo y pescados con la máxima higiene y frescura certificada.',
+    description: 'Cortes seleccionados de carnes rojas con la higiene y frescura de nuestra carnicería.',
     badge: 'Carnicería Selecta',
-    highlights: ['Cortes especiales de res y cerdo', 'Pollo fresco y embutidos', 'Pescados y mariscos']
+    highlights: ['Cortes especiales de res', 'Carne fresca para asar y sudar', 'Calidad y frescura en carnicería']
   },
   {
     id: 'viernes',
@@ -57,8 +57,8 @@ export const PROMOS_DATA: PromoDay[] = [
     dayName: 'Viernes',
     shortDay: 'VIE',
     title: 'Viernes de Cerdo & Pescado',
-    description: 'Todo listo para el fin de semana con ofertas increíbles en pasabocas, licores, aseo y despensa.',
+    description: 'Promociones especiales en cortes de cerdo y pescados seleccionados.',
     badge: 'Fin de Semana Betel',
-    highlights: ['Snacks, bebidas y confitería', 'Línea completa de aseo para el hogar', 'Puntos dobles Betel']
+    highlights: ['Cortes frescos de cerdo', 'Pescados y mariscos seleccionados', 'Frescura garantizada']
   }
 ];

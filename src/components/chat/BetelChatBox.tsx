@@ -757,12 +757,26 @@ export default function BetelChatBox({
       return;
     }
 
-    // 1.5 INTENT: Promociones del día o de la semana (100% en tiempo real sincronizado con la base de datos)
-    const isCategoryPromoInquiry =
-      /\b(pollo|pollos|fruver|fruta|frutas|verdura|verduras|hortaliza|hortalizas|carne|carnes|res|cerdo|cerdos|pescado|pescados|aseo|aseos|limpieza)\b/.test(
+    // 1.5 INTENT: Precios, stock o marcas específicas (sin inventar datos no verificados)
+    const asksUnverifiedDetails =
+      /\b(cuanto cuesta|cuanto vale|que precio|precio de|precios de|valor de|stock|inventario|disponibilidad|tienen disponible|hay existencia|que marcas|marcas de|marca especifica|porcentaje de descuento|cuanto por ciento)\b/.test(
         norm,
-      ) &&
-      /\b(dia|promo|promos|promocion|promociones|descuento|descuentos|oferta|ofertas|cuando|precio|precios|que dia)\b/.test(
+      );
+
+    // 1.6 INTENT: Promociones del día o de la semana (100% en tiempo real sincronizado con la base de datos)
+    const promoCategoryTerms: { label: string; regex: RegExp; matchTerms: string[] }[] = [
+      { label: "aseo y limpieza", regex: /\b(aseo|aseos|limpieza|detergente|detergentes|suavizante|desinfectante|blanqueador)\b/, matchTerms: ["aseo", "limpieza", "detergente", "desinfectante"] },
+      { label: "pollo", regex: /\b(pollo|pollos|pechuga|muslo|muslos)\b/, matchTerms: ["pollo", "pechuga", "muslo"] },
+      { label: "fruver (frutas y verduras)", regex: /\b(fruver|fruta|frutas|verdura|verduras|hortaliza|hortalizas|cosecha)\b/, matchTerms: ["fruver", "fruta", "verdura", "hortaliza", "cosecha"] },
+      { label: "carnes rojas", regex: /\b(carne|carnes|res)\b/, matchTerms: ["carne", "res"] },
+      { label: "cerdo y pescado", regex: /\b(cerdo|cerdos|pescado|pescados|marisco|mariscos|costilla|chuleta)\b/, matchTerms: ["cerdo", "pescado", "marisco"] },
+    ];
+
+    const matchedCategory = promoCategoryTerms.find((cat) => cat.regex.test(norm));
+
+    const isCategoryPromoInquiry =
+      Boolean(matchedCategory) &&
+      /\b(dia|promo|promos|promocion|promociones|descuento|descuentos|oferta|ofertas|rebaja|rebajas|cuando|que dia)\b/.test(
         norm,
       );
 
@@ -778,38 +792,129 @@ export default function BetelChatBox({
         )
       ) && !isJobInquiry;
 
+    if (asksUnverifiedDetails && !isPromoInquiry) {
+      setMessages((current) => [
+        ...current,
+        newMessage(
+          "assistant",
+          `ℹ️ Por este chat no tengo confirmación en tiempo real de **precios, stock, marcas específicas ni porcentajes exactos de descuento**.\n\nPara confirmar disponibilidad o precios vigentes, te recomendamos escribir directamente por WhatsApp a tu sede más cercana o a **Atención General Betel (${ATENCION_GENERAL_DISPLAY})**.`,
+          { intent: "pqrs_general", generalPhone: ATENCION_GENERAL_PHONE },
+        ),
+      ]);
+      return;
+    }
+
     if (isPromoInquiry) {
       const diasNombres = ["domingo", "lunes", "martes", "miercoles", "jueves", "viernes", "sabado"];
-      let diaSolicitado = diasNombres.find((d) => norm.includes(d));
+      const normalizeSimple = (val: string) =>
+        val.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
-      if (!diaSolicitado) {
-        if (/\b(aseo|aseos|limpieza|detergente|detergentes)\b/.test(norm)) {
-          diaSolicitado = "lunes";
-        } else if (/\b(pollo|pollos)\b/.test(norm)) {
-          diaSolicitado = "martes";
-        } else if (/\b(fruver|fruta|frutas|verdura|verduras|hortaliza|hortalizas|cosecha)\b/.test(norm)) {
-          diaSolicitado = "miercoles";
-        } else if (/\b(carne|carnes|res)\b/.test(norm)) {
-          diaSolicitado = "jueves";
-        } else if (/\b(cerdo|cerdos|pescado|pescados|marisco|mariscos)\b/.test(norm)) {
-          diaSolicitado = "viernes";
+      const obtenerDiaColombia = () => {
+        try {
+          const dia = new Intl.DateTimeFormat("es-CO", {
+            weekday: "long",
+            timeZone: "America/Bogota",
+          }).format(new Date());
+          return normalizeSimple(dia);
+        } catch {
+          return diasNombres[new Date().getDay()];
+        }
+      };
+
+      const findPromoByDay = (dayKey: string) =>
+        promos.find(
+          (p) =>
+            normalizeSimple(p.id) === dayKey ||
+            normalizeSimple(p.dayName) === dayKey,
+        );
+
+      const promoMatchesCategory = (promo: (typeof promos)[number], terms: string[]) => {
+        const haystack = normalizeSimple(
+          `${promo.title} ${promo.description} ${promo.badge} ${(promo.highlights || []).join(" ")}`,
+        );
+        return terms.some((term) => haystack.includes(term));
+      };
+
+      const diaMencionado = diasNombres.find((d) => new RegExp(`\\b${d}\\b`).test(norm));
+      const promoPorCategoria = matchedCategory
+        ? promos.find((p) => promoMatchesCategory(p, matchedCategory.matchTerms))
+        : undefined;
+
+      const notaDetallesNoVerificados = asksUnverifiedDetails
+        ? "\n\nℹ️ *Ten en cuenta que por este chat no tengo confirmado el listado de marcas específicas, precios ni porcentajes exactos de descuento; puedes confirmarlos directamente en tu sede o por WhatsApp.*"
+        : "";
+
+      // Caso clave: el usuario menciona un día Y una categoría que NO corresponde a ese día
+      // (ej: "¿los martes hay rebajas en marcas de aseo?" cuando aseo es los lunes)
+      if (diaMencionado && matchedCategory) {
+        const promoDelDiaMencionado = findPromoByDay(diaMencionado);
+        const coincideEseDia = promoDelDiaMencionado
+          ? promoMatchesCategory(promoDelDiaMencionado, matchedCategory.matchTerms)
+          : false;
+
+        if (!coincideEseDia) {
+          const partes: string[] = [];
+          if (promoDelDiaMencionado) {
+            partes.push(
+              `Según nuestro calendario vigente, el **${promoDelDiaMencionado.dayName}** corresponde a **${promoDelDiaMencionado.title}** (no a ${matchedCategory.label}).`,
+            );
+          } else {
+            partes.push(
+              `Nuestro calendario fijo de promociones aplica de lunes a viernes, por lo que el **${diaMencionado}** no tiene programada la jornada de ${matchedCategory.label}.`,
+            );
+          }
+
+          if (promoPorCategoria) {
+            const highlightsList = (promoPorCategoria.highlights || []).map((h) => `• ${h}`).join("\n");
+            partes.push(
+              `\n🏷️ La promoción de **${matchedCategory.label}** corresponde al **${promoPorCategoria.dayName}: ${promoPorCategoria.title}** (${promoPorCategoria.badge}):\n${promoPorCategoria.description}${highlightsList ? `\n\n**Destacados:**\n${highlightsList}` : ""}`,
+            );
+          } else {
+            partes.push(
+              `\nNo cuento con una promoción confirmada para **${matchedCategory.label}** en el calendario registrado.`,
+            );
+          }
+
+          setMessages((current) => [
+            ...current,
+            newMessage(
+              "assistant",
+              `${partes.join("\n")}${notaDetallesNoVerificados}`,
+              { intent: "promocion_dia" },
+            ),
+          ]);
+          return;
         }
       }
 
       const asksForToday = /\b(hoy|el dia de hoy|actual|dia de hoy)\b/.test(norm);
-      let targetDay = diaSolicitado;
+      let targetDay = diaMencionado;
 
-      if (!targetDay && asksForToday) {
-        const diaSemanaIndex = new Date().getDay();
-        targetDay = diasNombres[diaSemanaIndex];
+      if (!targetDay && promoPorCategoria) {
+        targetDay = normalizeSimple(promoPorCategoria.id);
       }
 
-      if (targetDay && targetDay !== "sabado" && targetDay !== "domingo") {
-        const promoDia = promos.find(
-          (p) =>
-            p.id.toLowerCase() === targetDay ||
-            p.dayName.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "") === targetDay,
-        );
+      if (!targetDay && asksForToday) {
+        targetDay = obtenerDiaColombia();
+      }
+
+      if (targetDay && (targetDay === "sabado" || targetDay === "domingo")) {
+        const listaPromos = promos
+          .map((p) => `• **${p.dayName} (${p.title}):** ${p.description}`)
+          .join("\n");
+        setMessages((current) => [
+          ...current,
+          newMessage(
+            "assistant",
+            `🏷️ Nuestro calendario fijo de promociones aplica de **lunes a viernes**:\n\n${listaPromos}\n\nPara confirmar si hay ofertas adicionales de fin de semana, marcas o precios vigentes en tu sede, consúltanos directamente por WhatsApp.${notaDetallesNoVerificados}`,
+            { intent: "promociones" },
+          ),
+        ]);
+        return;
+      }
+
+      if (targetDay) {
+        const promoDia = findPromoByDay(targetDay);
 
         if (promoDia) {
           const highlightsList = (promoDia.highlights || []).map((h) => `• ${h}`).join("\n");
@@ -817,7 +922,7 @@ export default function BetelChatBox({
             ...current,
             newMessage(
               "assistant",
-              `🏷️ **${promoDia.dayName}: ${promoDia.title}** (${promoDia.badge})\n${promoDia.description}\n\n**Destacados del día:**\n${highlightsList}\n\n¿Deseas pedir un domicilio para aprovechar estas promociones?`,
+              `🏷️ **${promoDia.dayName}: ${promoDia.title}** (${promoDia.badge})\n${promoDia.description}\n\n**Destacados del día:**\n${highlightsList}${notaDetallesNoVerificados}\n\n¿Deseas pedir un domicilio para aprovechar estas promociones?`,
               {
                 intent: "promocion_dia",
               },
@@ -836,7 +941,7 @@ export default function BetelChatBox({
         ...current,
         newMessage(
           "assistant",
-          `🏷️ **Calendario de Promociones Semanales en Supermercados Betel:**\n\n${listaPromos}\n\nAdemás, todos los fines de semana tenemos ofertas especiales en todas nuestras sedes. Puedes elegir un día específico para ver sus detalles o pedir a domicilio:`,
+          `🏷️ **Calendario de Promociones Semanales en Supermercados Betel (lunes a viernes):**\n\n${listaPromos}${notaDetallesNoVerificados}\n\nPara confirmar marcas específicas, porcentajes o ofertas adicionales en tienda, puedes escribir directamente a tu sede por WhatsApp.`,
           {
             intent: "promociones",
           },
@@ -1154,7 +1259,7 @@ export default function BetelChatBox({
         ...current,
         newMessage(
           "assistant",
-          "💧 **Agua Purificada Betel:**\nContamos con puntos de recarga de botellones con sistema de ultrapurificación (filtración avanzada, ósmosis inversa, luz UV y ozono), garantizando agua pura y económica para tu familia.",
+          "💧 **Agua Purificada Betel:**\nOfrecemos botellones de agua purificada con altos estándares de purificación y filtrado para tu hogar. Para confirmar disponibilidad o precios en tu sede, escríbenos por WhatsApp.",
         ),
       ]);
       return;
