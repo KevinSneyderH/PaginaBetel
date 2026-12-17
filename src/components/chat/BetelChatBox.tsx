@@ -27,7 +27,8 @@ import { assetPath } from "../../utils/assetPath";
 import { useSedes } from "../../utils/sedesApi";
 import { usePromotions } from "../../utils/promotionsApi";
 import { useVacancies } from "../../utils/vacantesApi";
-import { AREAS_CONTACTO, type AreaContacto } from "../../data/companyData";
+import { useAreasEspeciales } from "../../utils/areasApi";
+import type { AreaContacto } from "../../data/companyData";
 
 /**
  * SISTEMA DE GESTIÓN PQRS ACTIVO:
@@ -418,6 +419,7 @@ export default function BetelChatBox({
   const { sedes } = useSedes();
   const { promos } = usePromotions();
   const { vacantes } = useVacancies();
+  const { areas: areasEspeciales } = useAreasEspeciales();
 
   // Convertir las sedes del hook al formato de acción del chat
   const sedesActions: ChatStoreAction[] = sedes.map((s) => ({
@@ -761,18 +763,24 @@ export default function BetelChatBox({
       return;
     }
 
-    // 1.45 INTENT: Comunicarse con un área en especial (WhatsApp directo por área)
+    // 1.45 INTENT: Comunicarse con un área en especial (WhatsApp directo por área, sincronizado con api-empleados)
     const isGeneralAreaRequest =
       /\b(area en especial|areas especiales|area especial|comunicarme con un area|comunicarte con un area|hablar con un area|contactar un area|directorio de areas|areas administrativas|areas betel|whatsapp de areas|algun area|alguna area)\b/.test(
         norm,
       );
 
-    const matchedAreas = AREAS_CONTACTO.filter((area) =>
-      area.palabrasClave.some((kw) => new RegExp(`\\b${kw}\\b`).test(norm)),
-    );
+    const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const matchedAreas = areasEspeciales.filter((area) => {
+      const nombreNorm = normalizeUserText(area.nombre);
+      if (nombreNorm && norm.includes(nombreNorm)) return true;
+      return area.palabrasClave.some((kw) => {
+        const kwNorm = normalizeUserText(kw);
+        return kwNorm.length >= 2 && new RegExp(`\\b${escapeRegex(kwNorm)}\\b`).test(norm);
+      });
+    });
 
     if (isGeneralAreaRequest || matchedAreas.length > 0) {
-      const areasAMostrar = matchedAreas.length > 0 && !isGeneralAreaRequest ? matchedAreas : AREAS_CONTACTO;
+      const areasAMostrar = matchedAreas.length > 0 && !isGeneralAreaRequest ? matchedAreas : areasEspeciales;
       const textoAreas =
         matchedAreas.length > 0 && !isGeneralAreaRequest
           ? `🏢 **Contacto directo por WhatsApp (${areasAMostrar.map((a) => a.nombre).join(", ")}):**\nPulsa el botón de **WhatsApp** para comunicarte directamente con el área:`
@@ -2319,7 +2327,7 @@ export default function BetelChatBox({
                           <p className="text-[11px] text-slate-500 truncate">{area.descripcion}</p>
                         </div>
                         <a
-                          href={`https://wa.me/57${area.telefono}?text=${encodeURIComponent(`¡Hola ${area.nombre}! Me gustaría comunicarme con ustedes para una consulta.`)}`}
+                          href={`https://wa.me/${(() => { const d = area.telefono.replace(/\D/g, ""); return d.startsWith("57") && d.length >= 12 ? d : `57${d}`; })()}?text=${encodeURIComponent(`¡Hola ${area.nombre}! Me gustaría comunicarme con ustedes para una consulta.`)}`}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="shrink-0 inline-flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-2.5 py-1.5 text-[11px] font-bold text-white transition active:scale-95"

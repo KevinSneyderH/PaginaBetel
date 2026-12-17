@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { MessageCircle, X, Search, Send, MapPin, Sparkles, Building2 } from 'lucide-react';
 import type { Sede } from '../data/sedesData';
-import { AREAS_CONTACTO, COMPANY_DATA, type AreaContacto } from '../data/companyData';
+import { COMPANY_DATA, type AreaContacto } from '../data/companyData';
 import { useSedes } from '../utils/sedesApi';
+import { useAreasEspeciales } from '../utils/areasApi';
 
 interface WhatsAppModalProps {
   isOpen: boolean;
@@ -12,6 +13,7 @@ interface WhatsAppModalProps {
 
 export function WhatsAppModal({ isOpen, onClose, initialSede }: WhatsAppModalProps) {
   const { sedes } = useSedes();
+  const { areas: areasEspeciales } = useAreasEspeciales();
   const [activeTab, setActiveTab] = useState<'sedes' | 'areas'>('sedes');
   const [selectedSede, setSelectedSede] = useState<Sede | null>(initialSede || null);
   const [selectedArea, setSelectedArea] = useState<AreaContacto | null>(null);
@@ -25,7 +27,7 @@ export function WhatsAppModal({ isOpen, onClose, initialSede }: WhatsAppModalPro
     s.city.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
-  const filteredAreas = AREAS_CONTACTO.filter((a) => {
+  const filteredAreas = areasEspeciales.filter((a) => {
     const q = searchTerm.toLowerCase();
     return (
       a.nombre.toLowerCase().includes(q) ||
@@ -45,7 +47,9 @@ export function WhatsAppModal({ isOpen, onClose, initialSede }: WhatsAppModalPro
         : `¡Hola Supermercado Betel ${targetName}! Me gustaría hacer un pedido o solicitar información.`
       : COMPANY_DATA.whatsappMessage;
 
-    const url = `https://wa.me/57${phone}?text=${encodeURIComponent(text)}`;
+    const digits = phone.replace(/\D/g, '');
+    const fullPhone = digits.startsWith('57') && digits.length >= 12 ? digits : `57${digits}`;
+    const url = `https://wa.me/${fullPhone}?text=${encodeURIComponent(text)}`;
     window.open(url, '_blank');
     onClose();
   };
